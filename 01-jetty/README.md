@@ -168,21 +168,36 @@ use the module-path command in step 2 to return to the original setup.
 
 ## 6. Bundle a Java runtime with jlink
 
-You can also ship this application with its own trimmed Java runtime. With Python 3 and `JAVA_HOME`
-pointing to your JDK, run these commands inside `01-jetty`:
+You can also run this application with a trimmed Java runtime. Use the JDK's own `jlink` tool,
+from inside `01-jetty`:
 
 ```sh
-python3 jlink.py
-target/jlink/jetty/run.sh
+mvn clean package
+jlink @jlink-modules.args --strip-debug --no-header-files --no-man-pages \
+  --compress=zip-6 --generate-cds-archive --output target/runtime
+target/runtime/bin/java \
+  --module-path target/modules:target/jpms-example-jetty-1.0-SNAPSHOT.jar \
+  --module com.example.jpms.jetty/com.example.jpms.jetty.Main
 ```
 
-Open http://localhost:8080 and try both buttons as before. `target/jlink/jetty.tar.gz` contains the
-application, all its dependency jars and the Java runtime; the target machine does not need Java
-installed. Build it for the target OS and CPU architecture.
+Open http://localhost:8080 and try both buttons as before. The argument file lists the JDK modules
+to include. Java, jlink and Maven should use the same JDK. Build for the target OS and CPU architecture.
 
 This is **a jlink-built JDK runtime plus the existing module-path jars**. The automatic Flow modules
 are not linked into the runtime image. See the [jlink walkthrough and measurements](JLINK.md) for the
-packaging details, full-JRE comparison, memory check and the limits of this approach.
+packaging details, full-JRE comparison, memory check and the limits of this approach. Its optional
+[JBang](https://www.jbang.dev/) helper assembles a distribution with its runtime and repeats the measurements:
+
+```sh
+jbang RuntimeTools.java build
+target/jlink/jetty/run.sh
+```
+
+The next framework improvements are [running Flow without `java.desktop` (#26837)](https://github.com/vaadin/flow/pull/26837)
+and [explicit Flow modules and runtime fixes (#27104)](https://github.com/vaadin/flow/pull/27104).
+The former enables a smaller runtime; the latter reduces application-side dependency declarations and
+resource/service-loading workarounds. Together they make modular packaging easier for Java developers.
+Their effect on process memory needs a separate measurement after adoption.
 
 ## What do we gain, and what remains unfinished?
 

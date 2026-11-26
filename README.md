@@ -111,10 +111,17 @@ snapshot experiments have working fixes for both. Success means the package work
 and the image can create the app shell and serve the view. Platform beta2 still ships the same Flow binary, so
 these fixes have not arrived through this release.
 
+[Flow #27104](https://github.com/vaadin/flow/pull/27104) now proposes these runtime fixes together with
+explicit module descriptors and the named Atmosphere dependency (open when checked on 2026-11-26).
+
 **3. Continue with explicit Flow module descriptors.** Use Jetty and Jenesis to check that Flow brings its required
 modules into the graph without the application's Jackson and jsoup workarounds. Use Vidocq to check that Flow no
 longer needs generated descriptors for jlink; components and other automatic dependencies may still need them.
 Keep the `java.desktop` reduction as a separate image-size check, as described in finding 8 below.
+The complementary [Flow #26837](https://github.com/vaadin/flow/pull/26837) removes unavoidable desktop
+dependencies. Together these changes can simplify application configuration and delivery of smaller
+Java runtimes. The [Jetty follow-up](01-jetty/JLINK.md#framework-changes-that-make-this-more-useful) explains
+the DX benefits and why a smaller image still needs a separate process-memory measurement.
 
 **4. Track the Quarkus failures with focused upstream reproductions.** CR1 still rejects `META-INF/VAADIN` as a
 package name and the patched image still returns 404 for the push script. Keep the resource/package and Undertow
@@ -196,7 +203,8 @@ The original experiments used Vaadin built from these branches:
 | vaadin/open | [#19](https://github.com/vaadin/open/pull/19) | `Automatic-Module-Name` for `com.vaadin.open` |
 | vaadin/license-checker-vaadin10 | [#268](https://github.com/vaadin/license-checker-vaadin10/pull/268) (a private repository) | `Automatic-Module-Name` for `com.vaadin.pro.licensechecker` |
 
-`feature/jpms` itself, the module descriptors, has no pull request yet.
+The original snapshot experiment predates the descriptor PR. As of 2026-11-26, that work is proposed in
+[vaadin/flow#27104](https://github.com/vaadin/flow/pull/27104).
 
 Clone with the submodule:
 

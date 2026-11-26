@@ -1,4 +1,4 @@
-// A single browser session stays open while the Python harness samples the JVM.
+// A single browser session stays open while the JBang helper samples the JVM.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require(process.argv[2]);

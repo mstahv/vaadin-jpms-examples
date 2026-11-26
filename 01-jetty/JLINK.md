@@ -11,14 +11,30 @@ replacement descriptors, patch Flow, or claim that the full application can be l
 
 ## Build and run
 
-Start with the prerequisites in the [basic walkthrough](README.md), plus Python 3.9 or newer.
-`JAVA_HOME` must point to a JDK with `java`, `jdeps` and `jlink`. A normal JDK with `jmods` works;
+Start with the prerequisites in the [basic walkthrough](README.md).
+Use a JDK with `java`, `jdeps` and `jlink`. A normal JDK with `jmods` works;
 the Temurin 25 build used here also supports linking from its runtime image without `jmods`.
 
-From `01-jetty`:
+The actual runtime build is an ordinary JDK command. From `01-jetty`:
 
 ```sh
-python3 jlink.py
+mvn clean package
+jlink @jlink-modules.args --strip-debug --no-header-files --no-man-pages \
+  --compress=zip-6 --generate-cds-archive --output target/runtime
+target/runtime/bin/java \
+  --module-path target/modules:target/jpms-example-jetty-1.0-SNAPSHOT.jar \
+  --module com.example.jpms.jetty/com.example.jpms.jetty.Main
+```
+
+[`jlink-modules.args`](jlink-modules.args) contains `--add-modules` and the selected JDK roots. `jlink`
+reads this argument-file format itself. The same JDK should run Maven, jlink and the application.
+No helper is needed for this launch.
+
+For a ready-to-copy distribution, the optional Java helper runs through [JBang](https://www.jbang.dev/).
+After the Maven build above, stop the server and run:
+
+```sh
+jbang RuntimeTools.java build
 target/jlink/jetty/run.sh
 # Open http://localhost:8080; stop with Ctrl+C.
 
@@ -26,7 +42,9 @@ target/jlink/jetty/run.sh
 target/jlink/jetty/run.sh -Dport=8081 -Xmx256m
 ```
 
-The script first runs `mvn clean package`. It then analyzes the jars, creates a runtime and produces:
+[`RuntimeTools.java`](RuntimeTools.java) reuses the existing Maven artifacts, checks them with `jdeps`,
+runs the same jlink command with its own JDK, and copies the jars alongside the runtime. It uses the
+standard macOS/Linux `tar` and `gzip` utilities for the archive and produces:
 
 ```text
 target/jlink/
@@ -45,14 +63,18 @@ run `jetty/run.sh`. It can be started from any working directory. This is not a 
 build a separate distribution for each deployment platform. Rebuild it when updating Java as well as
 when updating the application, because the runtime is now part of your deliverable.
 
-To reuse an existing build, use `python3 jlink.py --skip-build`. For example, the Atmosphere profile can
-be packaged with `mvn -Patmosphere-jpms clean package` followed by that command. Without `--skip-build`,
-the script rebuilds the default baseline. A clean Maven build removes previous images and measurements.
+The helper always reuses the existing build. For example, run `mvn -Patmosphere-jpms clean package`
+followed by `jbang RuntimeTools.java build` to package the Atmosphere profile. JBang uses a JDK 21 or
+newer; `jbang --java 25 RuntimeTools.java build` selects Java 25. Check `build.json` for the actual
+JDK path and vendor/build before choosing a matching baseline JRE.
+The target machine needs neither Maven nor JBang. A clean Maven build removes previous images and measurements.
 
 ## How are the Java modules chosen?
 
-`jdeps` inspects every dependency jar and the application jar. The script collects its references to
-`java.*` and `jdk.*` modules, then lets jlink include their transitive dependencies. It also retains
+The argument file records the Java modules selected for this example. The helper runs `jdeps` on every
+dependency jar and the application jar, and verifies that the runtime contains the reported `java.*`
+and `jdk.*` dependencies. Update the argument file if dependencies change; jlink includes their transitive
+dependencies. The selection also retains
 locale data, extended character sets, ZIP filesystem and JNDI providers, EC cryptography, management
 and compatibility APIs. This is a conservative set for this example, not a proof of the smallest
 possible runtime. The tested image has **23 JDK modules**.
@@ -63,25 +85,47 @@ analysis to finish, and `jdeps.txt` keeps those gaps visible. The browser check 
 part of the experiment. Adding database drivers, authentication, other components or other services
 requires checking the runtime again.
 
-The script deliberately avoids broad `--bind-services`, which can pull JDK development tools back in
+The command deliberately avoids broad `--bind-services`, which can pull JDK development tools back in
 through service providers. It uses `--strip-debug`, `--no-header-files`, `--no-man-pages` and
 `--compress=zip-6` by default, and generates a CDS archive. CDS (Class Data Sharing) lets the JVM map preprocessed
 core classes from an archive. The comparison below enables it on both runtimes.
 
-Use `python3 jlink.py --skip-build --compress zip-0` to compare an image without internal resource
+Use `jbang RuntimeTools.java build zip-0` to compare an image without internal resource
 compression. This replaces `target/jlink`; save any previous measurement results before rerunning
-`check-runtime.py`, which also replaces its previous output. Both modes still produce an outer
+`jbang RuntimeTools.java check`, which also replaces its previous output. Both modes still produce an outer
 gzip-compressed distribution archive. Smaller installed files and smaller downloads are separate goals.
 
 `java.desktop`, `java.prefs` and `java.datatransfer` are still present. The released dependencies contain
-references to desktop APIs. Removing them is a separate compatibility experiment; this build does not
-assume the unpublished Flow changes or remove them just to make the size number smaller.
+references to desktop APIs. The next useful step is fixing the framework dependencies so this server
+application can run without that desktop stack, as described below.
+
+## Framework changes that make this more useful
+
+[Flow #26837: run without `java.desktop`](https://github.com/vaadin/flow/pull/26837) removes unavoidable
+`java.beans` dependencies from bean introspection and isolates AWT-based PWA icon drawing. Its reported
+Vidocq experiment reduced the runtime image from 71 MB to 56 MB. That is an upstream size result, not a
+memory measurement of this Jetty application. The PR also proposes discovering bean properties in source
+field order, so generated Grid columns can follow the model's declaration order rather than alphabetical
+order—an additional developer-experience improvement and an intentional behavior change.
+
+[Flow #27104: explicit JPMS modules](https://github.com/vaadin/flow/pull/27104) declares Flow's module
+dependencies and services, fixes resource lookup through the application's class loader, and adopts the
+named Atmosphere release. Application developers should need fewer manual `requires`/`--add-modules`
+entries and fewer resource/service-loading workarounds. That is a practical DX benefit even when the
+process-memory difference is small. Module-path development mode remains outside the PR's working scope.
+
+Both PRs were open when checked on 2026-11-26 (#26837 was a draft); these beta2 measurements do not include
+their changes. Once adopted, repeat the tests with a runtime that actually excludes `java.desktop`.
+Static analysis can still see optional or deprecated desktop references, including in other libraries,
+so removing the argument-file entry alone is not sufficient evidence that the application works.
+Removing unused runtime modules can reduce the distribution further; the RSS/PSS effect must be measured
+because Java does not load every class in an included module into resident memory.
 
 ## Repeat the size and memory check
 
 Supply a **full JRE of the same vendor and exact Java build** as the JDK used for jlink. A full JDK can
 also be used, but then label the baseline as a JDK: comparing against development tools overstates the
-saving relative to a deployment with only a JRE. The script rejects differing Java version strings.
+saving relative to a deployment with only a JRE. The helper rejects differing Java version strings.
 
 The measurement needs Node.js 20+ and Playwright. Install the browser tooling **after** building the
 image, since `mvn clean` removes `target`. From `01-jetty`:
@@ -90,7 +134,7 @@ image, since `mvn clean` removes `target`. From `01-jetty`:
 npm install --prefix target/browser --no-save playwright@1.65.1
 target/browser/node_modules/.bin/playwright install chromium
 
-python3 check-runtime.py --baseline-java-home /absolute/path/to/full-jre
+jbang RuntimeTools.java check --baseline-java-home /absolute/path/to/full-jre
 ```
 
 On Linux, Chromium may also need system dependencies installed with Playwright's `install-deps chromium`.
@@ -116,9 +160,10 @@ Browser errors or failed assertions abort the check, and child processes are sto
 
 - **RSS** is the Java process's resident memory, including resident shared pages.
 - **PSS**, available here on Linux via `/proc/PID/smaps_rollup`, apportions shared pages among their
-  users. macOS gets the RSS result only.
+  users, including other JVMs such as the JBang helper. macOS gets the RSS result only.
 - These are process-footprint samples after a small warmed workload, **not heap usage, peak memory,
-  load capacity or a startup benchmark**. Browser memory is excluded. Both applications run on the
+  load capacity or a startup benchmark**. Only the application JVM's PID is sampled; the browser and
+  JBang helper are excluded. Both applications run on the
   module path; this measures runtime packaging, not classpath versus JPMS.
 
 Full output goes to `target/runtime-check/results.md` and `results.json`, with server and browser logs
@@ -133,6 +178,10 @@ Chromium 158.0.8127.18 (an existing browser selected with `--chromium`). The ful
 [Adoptium's OpenJDK25U-jre_aarch64_linux_hotspot_25_36.tar.gz](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25%2B36),
 verified against its published SHA-256:
 `939a1517971985363b2b57b8c6008f4bd48b91f565366d6eb3bae3aa503a05e2`.
+
+These are the original five-run measurements, retained unchanged. The helper has since been replaced
+with the JBang implementation above, using the same JVM settings and browser workload. Archive metadata
+can differ with the local tar implementation; new runs write new results instead of rewriting this record.
 
 The default `zip-6` run gave the following results. MiB = 1,048,576 bytes. Memory figures are medians
 of five run medians, with their minimum and maximum in parentheses.
