@@ -11,6 +11,11 @@ and runs from the module path, built in a different way:
 | [`03-vidocq`](03-vidocq) | Maven, a branch of [VidocqTools/vaadin-on-vidocq](https://codefloe.com/VidocqTools/vaadin-on-vidocq), as a Git submodule | the [Vidocq](https://vidocq.dev) runtime, also as a `jlink` image |
 | [`04-quarkus`](04-quarkus) | Maven, Quarkus 4.0.0.CR1 with `quarkus-jlink` | Quarkus as a `jlink` image, which does not work yet without patches |
 
+**Start with the [step-by-step Jetty example](01-jetty/README.md).** It adapts Flow's small
+`flow-tests/test-jpms` application into a standalone build. The walkthrough explains `requires`, `opens`,
+automatic modules, and a hands-on check of what a module boundary actually prevents. No local Vaadin snapshots
+or other examples are needed.
+
 Quarkus CR1 was checked again with platform beta2 on 2026-11-20: the fast-jar works with push; the jlink image still needs the patches
 and its push script still returns 404. See the [Quarkus results](04-quarkus/README.md#published-platform-beta-2540-beta2).
 

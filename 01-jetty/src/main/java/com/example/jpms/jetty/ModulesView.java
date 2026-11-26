@@ -3,6 +3,7 @@ package com.example.jpms.jetty;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.ListItem;
 import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Paragraph;
@@ -19,15 +20,34 @@ public class ModulesView extends Div {
 
     public ModulesView() {
         add(new H1("Vaadin Flow on the module path"));
+        add(new Paragraph("This is a small Java application with an embedded Jetty server. "
+                + "The list below asks the JVM which module each class belongs to."));
 
         UnorderedList modules = new UnorderedList();
         modules.setId("modules");
         for (Class<?> type : new Class<?>[] { ModulesView.class, Route.class,
                 Div.class, ReactAdapterComponent.class,
                 tools.jackson.databind.JsonNode.class }) {
-            modules.add(new ListItem(describe(type.getModule())));
+            modules.add(new ListItem(type.getSimpleName() + " → "
+                    + describe(type.getModule())));
         }
         add(modules);
+        Paragraph explanation = new Paragraph(ModulesView.class.getModule().isNamed()
+                ? "The application is an explicit module: module-info.java declares its dependencies "
+                        + "and keeps its packages internal. Flow can create this view because the "
+                        + "application opens its view package specifically to Flow."
+                : "The application is on the class path. Its module-info.class is ignored, "
+                        + "so the application's module boundaries are not enforced.");
+        explanation.setId("module-explanation");
+        add(explanation);
+        add(new Paragraph("On the module path, these released Flow jars become automatic modules: "
+                + "each jar has a module name, but no explicit descriptor. This is a migration step; "
+                + "it does not yet give Flow the same package boundaries as the application."));
+        add(new H2("Try a server round trip and push"));
+        add(new Paragraph("Server round trip runs a Java click listener and shows Clicked. "
+                + "Push from a thread updates the UI from a background Java thread and shows Pushed. "
+                + "These check that normal Flow features work in this launch configuration; "
+                + "the buttons themselves are not JPMS features."));
 
         Paragraph result = new Paragraph();
         result.setId("result");
