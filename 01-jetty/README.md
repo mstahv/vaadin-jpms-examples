@@ -166,6 +166,24 @@ and the explanatory text changes. Both buttons still work. JPMS is about Java de
 boundaries, so it need not change the application's visible features. Stop this server with Ctrl+C and
 use the module-path command in step 2 to return to the original setup.
 
+## 6. Bundle a Java runtime with jlink
+
+You can also ship this application with its own trimmed Java runtime. With Python 3 and `JAVA_HOME`
+pointing to your JDK, run these commands inside `01-jetty`:
+
+```sh
+python3 jlink.py
+target/jlink/jetty/run.sh
+```
+
+Open http://localhost:8080 and try both buttons as before. `target/jlink/jetty.tar.gz` contains the
+application, all its dependency jars and the Java runtime; the target machine does not need Java
+installed. Build it for the target OS and CPU architecture.
+
+This is **a jlink-built JDK runtime plus the existing module-path jars**. The automatic Flow modules
+are not linked into the runtime image. See the [jlink walkthrough and measurements](JLINK.md) for the
+packaging details, full-JRE comparison, memory check and the limits of this approach.
+
 ## What do we gain, and what remains unfinished?
 
 **Useful today:** this application has an explicit dependency declaration, a private implementation
@@ -179,9 +197,10 @@ That lets the application use those names in `requires` even if a build tool ren
 An automatic module still broadly reads other modules and exports and opens all its packages; a stable
 name alone does not give Flow an explicit dependency graph or encapsulated implementation.
 
-**Not demonstrated here:** a smaller runtime image, faster startup, lower memory usage, or a security
-sandbox. Automatic modules cannot be used directly as inputs to `jlink`; explicit descriptors or
-additional tooling are still needed. This Jetty launch also does not exercise the separate class-loader
+**Separate questions:** runtime size and process memory are measured in the [jlink experiment](JLINK.md).
+Module boundaries alone do not promise faster startup, lower memory use, or a security sandbox.
+Automatic modules cannot be used directly as inputs to `jlink`; the experiment links only JDK modules
+and keeps the library jars alongside them. This Jetty launch also does not exercise the separate class-loader
 and module-layer arrangements that expose failures in Vidocq and Quarkus. Successful clicks here do not
 mean that Quarkus's jlink image works. See the [beta2 results and remaining work](../README.md#published-beta-experiment-2540-beta2).
 

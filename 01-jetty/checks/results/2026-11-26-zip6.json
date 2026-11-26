@@ -1,0 +1,524 @@
+{
+  "system": "Linux-7.0.14-linuxkit-aarch64-with-glibc2.36",
+  "java_version": "openjdk version \"25\" 2025-09-16 LTS\nOpenJDK Runtime Environment Temurin-25+36 (build 25+36-LTS)\nOpenJDK 64-Bit Server VM Temurin-25+36 (build 25+36-LTS, mixed mode, sharing)\n",
+  "baseline_java_home": "/tmp/jetty-jlink-check/jdk-25+36-jre",
+  "jvm_flags": [
+    "-Xms32m",
+    "-Xmx256m",
+    "-XX:+UseG1GC",
+    "-XX:ActiveProcessorCount=2",
+    "-Xshare:on"
+  ],
+  "sizes": {
+    "baseline": {
+      "runtime_bytes": 197706058,
+      "bundle_bytes": 210785209,
+      "tar_gz_bytes": 72725260,
+      "modules": [
+        "java.base@25",
+        "java.compiler@25",
+        "java.datatransfer@25",
+        "java.desktop@25",
+        "java.instrument@25",
+        "java.logging@25",
+        "java.management@25",
+        "java.management.rmi@25",
+        "java.naming@25",
+        "java.net.http@25",
+        "java.prefs@25",
+        "java.rmi@25",
+        "java.scripting@25",
+        "java.se@25",
+        "java.security.jgss@25",
+        "java.security.sasl@25",
+        "java.smartcardio@25",
+        "java.sql@25",
+        "java.sql.rowset@25",
+        "java.transaction.xa@25",
+        "java.xml@25",
+        "java.xml.crypto@25",
+        "jdk.accessibility@25",
+        "jdk.charsets@25",
+        "jdk.crypto.cryptoki@25",
+        "jdk.dynalink@25",
+        "jdk.graal.compiler@25",
+        "jdk.graal.compiler.management@25",
+        "jdk.httpserver@25",
+        "jdk.incubator.vector@25",
+        "jdk.internal.vm.ci@25",
+        "jdk.jdwp.agent@25",
+        "jdk.jfr@25",
+        "jdk.jsobject@25",
+        "jdk.localedata@25",
+        "jdk.management@25",
+        "jdk.management.agent@25",
+        "jdk.management.jfr@25",
+        "jdk.naming.dns@25",
+        "jdk.naming.rmi@25",
+        "jdk.net@25",
+        "jdk.nio.mapmode@25",
+        "jdk.sctp@25",
+        "jdk.security.auth@25",
+        "jdk.security.jgss@25",
+        "jdk.unsupported@25",
+        "jdk.xml.dom@25",
+        "jdk.zipfs@25"
+      ]
+    },
+    "jlink": {
+      "runtime_bytes": 105348289,
+      "bundle_bytes": 118427440,
+      "tar_gz_bytes": 70350293,
+      "modules": [
+        "java.base@25",
+        "java.datatransfer@25",
+        "java.desktop@25",
+        "java.instrument@25",
+        "java.logging@25",
+        "java.management@25",
+        "java.naming@25",
+        "java.net.http@25",
+        "java.prefs@25",
+        "java.rmi@25",
+        "java.security.jgss@25",
+        "java.security.sasl@25",
+        "java.sql@25",
+        "java.transaction.xa@25",
+        "java.xml@25",
+        "jdk.charsets@25",
+        "jdk.crypto.ec@25",
+        "jdk.localedata@25",
+        "jdk.management@25",
+        "jdk.naming.dns@25",
+        "jdk.naming.rmi@25",
+        "jdk.unsupported@25",
+        "jdk.zipfs@25"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "runtime": "baseline",
+      "iteration": 1,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 154564,
+          "pss_kib": 152952
+        },
+        {
+          "rss_kib": 154564,
+          "pss_kib": 152952
+        },
+        {
+          "rss_kib": 154564,
+          "pss_kib": 152952
+        },
+        {
+          "rss_kib": 154564,
+          "pss_kib": 152952
+        },
+        {
+          "rss_kib": 154564,
+          "pss_kib": 152952
+        }
+      ],
+      "median": {
+        "rss_kib": 154564,
+        "pss_kib": 152952
+      }
+    },
+    {
+      "runtime": "jlink",
+      "iteration": 1,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 184324,
+          "pss_kib": 182768
+        },
+        {
+          "rss_kib": 184324,
+          "pss_kib": 182768
+        },
+        {
+          "rss_kib": 184324,
+          "pss_kib": 182768
+        },
+        {
+          "rss_kib": 184324,
+          "pss_kib": 182768
+        },
+        {
+          "rss_kib": 184324,
+          "pss_kib": 182768
+        }
+      ],
+      "median": {
+        "rss_kib": 184324,
+        "pss_kib": 182768
+      }
+    },
+    {
+      "runtime": "jlink",
+      "iteration": 2,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 183860,
+          "pss_kib": 182263
+        },
+        {
+          "rss_kib": 183860,
+          "pss_kib": 182263
+        },
+        {
+          "rss_kib": 183860,
+          "pss_kib": 182263
+        },
+        {
+          "rss_kib": 183860,
+          "pss_kib": 182263
+        },
+        {
+          "rss_kib": 183860,
+          "pss_kib": 182263
+        }
+      ],
+      "median": {
+        "rss_kib": 183860,
+        "pss_kib": 182263
+      }
+    },
+    {
+      "runtime": "baseline",
+      "iteration": 2,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 145232,
+          "pss_kib": 143658
+        },
+        {
+          "rss_kib": 145232,
+          "pss_kib": 143658
+        },
+        {
+          "rss_kib": 145232,
+          "pss_kib": 143658
+        },
+        {
+          "rss_kib": 145232,
+          "pss_kib": 143658
+        },
+        {
+          "rss_kib": 145232,
+          "pss_kib": 143658
+        }
+      ],
+      "median": {
+        "rss_kib": 145232,
+        "pss_kib": 143658
+      }
+    },
+    {
+      "runtime": "baseline",
+      "iteration": 3,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 167940,
+          "pss_kib": 166348
+        },
+        {
+          "rss_kib": 167940,
+          "pss_kib": 166348
+        },
+        {
+          "rss_kib": 167940,
+          "pss_kib": 166348
+        },
+        {
+          "rss_kib": 167940,
+          "pss_kib": 166348
+        },
+        {
+          "rss_kib": 167940,
+          "pss_kib": 166348
+        }
+      ],
+      "median": {
+        "rss_kib": 167940,
+        "pss_kib": 166348
+      }
+    },
+    {
+      "runtime": "jlink",
+      "iteration": 3,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 172804,
+          "pss_kib": 171223
+        },
+        {
+          "rss_kib": 172804,
+          "pss_kib": 171223
+        },
+        {
+          "rss_kib": 172804,
+          "pss_kib": 171223
+        },
+        {
+          "rss_kib": 172804,
+          "pss_kib": 171223
+        },
+        {
+          "rss_kib": 172804,
+          "pss_kib": 171223
+        }
+      ],
+      "median": {
+        "rss_kib": 172804,
+        "pss_kib": 171223
+      }
+    },
+    {
+      "runtime": "jlink",
+      "iteration": 4,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 154076,
+          "pss_kib": 152498
+        },
+        {
+          "rss_kib": 154076,
+          "pss_kib": 152498
+        },
+        {
+          "rss_kib": 154268,
+          "pss_kib": 152690
+        },
+        {
+          "rss_kib": 154268,
+          "pss_kib": 152690
+        },
+        {
+          "rss_kib": 154268,
+          "pss_kib": 152690
+        }
+      ],
+      "median": {
+        "rss_kib": 154268,
+        "pss_kib": 152690
+      }
+    },
+    {
+      "runtime": "baseline",
+      "iteration": 4,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 175520,
+          "pss_kib": 173950
+        },
+        {
+          "rss_kib": 175520,
+          "pss_kib": 173950
+        },
+        {
+          "rss_kib": 175520,
+          "pss_kib": 173950
+        },
+        {
+          "rss_kib": 175520,
+          "pss_kib": 173950
+        },
+        {
+          "rss_kib": 175520,
+          "pss_kib": 173950
+        }
+      ],
+      "median": {
+        "rss_kib": 175520,
+        "pss_kib": 173950
+      }
+    },
+    {
+      "runtime": "baseline",
+      "iteration": 5,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 166912,
+          "pss_kib": 165352
+        },
+        {
+          "rss_kib": 166912,
+          "pss_kib": 165352
+        },
+        {
+          "rss_kib": 166912,
+          "pss_kib": 165352
+        },
+        {
+          "rss_kib": 166912,
+          "pss_kib": 165352
+        },
+        {
+          "rss_kib": 166912,
+          "pss_kib": 165352
+        }
+      ],
+      "median": {
+        "rss_kib": 166912,
+        "pss_kib": 165352
+      }
+    },
+    {
+      "runtime": "jlink",
+      "iteration": 5,
+      "workload": {
+        "roundTrips": 20,
+        "pushes": 20
+      },
+      "samples": [
+        {
+          "rss_kib": 154472,
+          "pss_kib": 152860
+        },
+        {
+          "rss_kib": 154664,
+          "pss_kib": 153052
+        },
+        {
+          "rss_kib": 154344,
+          "pss_kib": 152732
+        },
+        {
+          "rss_kib": 154344,
+          "pss_kib": 152732
+        },
+        {
+          "rss_kib": 154344,
+          "pss_kib": 152732
+        }
+      ],
+      "median": {
+        "rss_kib": 154344,
+        "pss_kib": 152732
+      }
+    }
+  ],
+  "build": {
+    "java_version": "openjdk version \"25\" 2025-09-16 LTS\nOpenJDK Runtime Environment Temurin-25+36 (build 25+36-LTS)\nOpenJDK 64-Bit Server VM Temurin-25+36 (build 25+36-LTS, mixed mode, sharing)\n",
+    "jdk": "/home/dev/.sdkman/candidates/java/25-tem",
+    "jdeps_modules": [
+      "java.base",
+      "java.desktop",
+      "java.instrument",
+      "java.management",
+      "java.naming",
+      "java.net.http",
+      "java.rmi",
+      "java.security.jgss",
+      "java.sql",
+      "java.transaction.xa",
+      "java.xml"
+    ],
+    "extra_modules": [
+      "jdk.charsets",
+      "jdk.crypto.ec",
+      "jdk.localedata",
+      "jdk.management",
+      "jdk.naming.dns",
+      "jdk.naming.rmi",
+      "jdk.unsupported",
+      "jdk.zipfs"
+    ],
+    "jlink_command": [
+      "/home/dev/.sdkman/candidates/java/25-tem/bin/jlink",
+      "--add-modules",
+      "java.base,java.desktop,java.instrument,java.management,java.naming,java.net.http,java.rmi,java.security.jgss,java.sql,java.transaction.xa,java.xml,jdk.charsets,jdk.crypto.ec,jdk.localedata,jdk.management,jdk.naming.dns,jdk.naming.rmi,jdk.unsupported,jdk.zipfs",
+      "--strip-debug",
+      "--no-header-files",
+      "--no-man-pages",
+      "--compress=zip-6",
+      "--generate-cds-archive",
+      "--output",
+      "/Users/mstahv/git/gitprojects/flow/vaadin-jpms-examples/01-jetty/target/jlink/jetty/runtime"
+    ],
+    "runtime_modules": [
+      "java.base@25",
+      "java.datatransfer@25",
+      "java.desktop@25",
+      "java.instrument@25",
+      "java.logging@25",
+      "java.management@25",
+      "java.naming@25",
+      "java.net.http@25",
+      "java.prefs@25",
+      "java.rmi@25",
+      "java.security.jgss@25",
+      "java.security.sasl@25",
+      "java.sql@25",
+      "java.transaction.xa@25",
+      "java.xml@25",
+      "jdk.charsets@25",
+      "jdk.crypto.ec@25",
+      "jdk.localedata@25",
+      "jdk.management@25",
+      "jdk.naming.dns@25",
+      "jdk.naming.rmi@25",
+      "jdk.unsupported@25",
+      "jdk.zipfs@25"
+    ],
+    "unresolved_dependencies": [
+      "atmosphere-runtime-3.0.5.slf4jvaadin1.jar -> not found",
+      "flow-data-25.4.0-beta1.jar -> not found",
+      "flow-server-25.4.0-beta1.jar -> not found",
+      "org.eclipse.jetty.ee11.servlet -> not found",
+      "org.eclipse.jetty.io -> not found",
+      "org.eclipse.jetty.server -> not found",
+      "org.jsoup -> not found"
+    ]
+  },
+  "method": {
+    "runs_per_runtime": 5,
+    "settle_seconds": 10,
+    "samples_per_run": 5,
+    "sample_interval_seconds": 1,
+    "round_trips": 20,
+    "pushes": 20
+  },
+  "playwright_version": "1.65.1",
+  "recorded_date": "2026-11-26"
+}

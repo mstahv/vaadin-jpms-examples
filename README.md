@@ -16,6 +16,10 @@ and runs from the module path, built in a different way:
 automatic modules, and a hands-on check of what a module boundary actually prevents. No local Vaadin snapshots
 or other examples are needed.
 
+The [Jetty jlink experiment](01-jetty/JLINK.md) bundles a custom Java runtime with those same jars and
+compares the total distribution size and process memory against a full JRE. It works with the published
+betas; linking the automatic Flow jars themselves into an image remains unsupported.
+
 Quarkus CR1 was checked again with platform beta2 on 2026-11-20: the fast-jar works with push; the jlink image still needs the patches
 and its push script still returns 404. See the [Quarkus results](04-quarkus/README.md#published-platform-beta-2540-beta2).
 
