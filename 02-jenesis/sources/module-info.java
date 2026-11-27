@@ -3,11 +3,11 @@
  * description. Jenesis resolves each module it requires to a Maven artifact,
  * and the Vaadin plugin of jenesis.plugins.properties builds the frontend.
  * <p>
- * The platform BOM selects component beta2 and Flow beta1 as released.
+ * The platform BOM selects component beta3 and Flow beta2 as released.
  * Keep aliases so resolution does not depend on the Module Index having
  * indexed this beta yet. Only the local build plugin uses a SNAPSHOT.
  *
- * @jenesis.bom com.vaadin/vaadin-bom 25.4.0-beta2
+ * @jenesis.bom com.vaadin/vaadin-bom 25.4.0-beta3
  * @jenesis.main com.example.jpms.jenesis.Main
  * @jenesis.alias com.vaadin.flow.server com.vaadin/flow-server
  * @jenesis.alias com.vaadin.flow.component.html com.vaadin/flow-html-components

@@ -5,13 +5,22 @@ A Vaadin Flow application on [Quarkus](https://quarkus.io) 4.0.0.CR1, packaged w
 the application modules it needs. Quarkus 4 is to make this packaging first class, see
 [ECOSYSTEM.md](../ECOSYSTEM.md).
 
-**It does not work yet.** The image builds, but starts only after [`patch-image.sh`](patch-image.sh) has patched the
-module descriptors Quarkus generated, and push still fails then. Each patch is a problem to solve, in Quarkus or in
-Vaadin, and they are listed below. As a fast-jar, the same application works on Quarkus 4.0.0.CR1.
+**The unpatched image still does not start.** As a fast-jar, the same application works on Quarkus 4.0.0.CR1.
+The beta2 checks below also record the patches and the remaining push-resource failure after patching.
+
+## Published platform beta: 25.4.0-beta3
+
+This branch imports `vaadin-bom:25.4.0-beta3`, selecting Flow and vaadin-quarkus `25.4.0-beta2`.
+Checked on 2026-11-27 with JDK 25 and Quarkus 4.0.0.CR1: `mvn clean package` builds both the image
+and the fast-jar. The fast-jar passes browser server-round-trip and long-polling push checks. The
+unpatched image still fails with `META-INF.VAADIN.config: Invalid package name`.
+
+Atmosphere remains `3.0.5.slf4jvaadin1`. The patched-image and `atmosphere-jpms` override checks were
+not repeated for beta3; the detailed results below refer to beta2.
 
 ## Published platform beta: 25.4.0-beta2
 
-This branch imports `vaadin-bom:25.4.0-beta2`, which still selects Flow and vaadin-quarkus `25.4.0-beta1`.
+The previous beta2 branch imports `vaadin-bom:25.4.0-beta2`, which selects Flow and vaadin-quarkus `25.4.0-beta1`.
 Checked again on 2026-11-20 with JDK 25 and Quarkus 4.0.0.CR1: `mvn clean package` builds both the image and the
 fast-jar without locally rebuilding vaadin-quarkus. The fast-jar passes browser server-round-trip and long-polling
 push checks. The unpatched image still fails on `META-INF.VAADIN.config: Invalid package name`.
@@ -39,7 +48,7 @@ still returns 404. The Beta2 findings below remain relevant; CR1 does not remove
 
 ## Run it
 
-Requirements: JDK 25 (`quarkus-jlink` needs it) and Maven. The POM selects platform `25.4.0-beta2`;
+Requirements: JDK 25 (`quarkus-jlink` needs it) and Maven. The POM selects platform `25.4.0-beta3`;
 `build-snapshots.sh` is not needed.
 
 ```sh

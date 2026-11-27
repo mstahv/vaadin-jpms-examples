@@ -12,9 +12,9 @@
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- Test the published extension against Quarkus 4; see README.md. -->
-    <vaadin.version>25.4.0-beta2</vaadin.version>
-    <!-- Platform beta2 still uses Flow beta1. -->
-    <flow.version>25.4.0-beta1</flow.version>
+    <vaadin.version>25.4.0-beta3</vaadin.version>
+    <!-- Platform beta3 uses Flow beta2. -->
+    <flow.version>25.4.0-beta2</flow.version>
     <quarkus.version>4.0.0.CR1</quarkus.version>
   </properties>
 
@@ -83,7 +83,7 @@
     </plugins>
   </build>
   <profiles>
-    <!-- The named Atmosphere release is not selected by platform beta2 yet. -->
+    <!-- The named Atmosphere release is not selected by platform beta3 yet. -->
     <profile>
       <id>atmosphere-jpms</id>
       <dependencyManagement>

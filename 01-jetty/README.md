@@ -7,15 +7,17 @@ a button, receive a push update, and see which modules the JVM actually loaded.
 It is the standalone adaptation of
 [Flow's `flow-tests/test-jpms` example on `feature/jpms`](https://github.com/vaadin/flow/tree/77e7f7b09da7016deabccf359a579c64fb5430dd/flow-tests/test-jpms),
 under the repository's [Apache 2.0 license](../LICENSE). That upstream test uses the Flow reactor and
-snapshot module descriptors. Here the build is independent and uses **Vaadin platform 25.4.0-beta2**
-from Maven Central, whose Flow version is **25.4.0-beta1**. The extra Jackson and jsoup requirements
+snapshot module descriptors. Here the build is independent and uses **Vaadin platform 25.4.0-beta3**
+from Maven Central, whose Flow version is **25.4.0-beta2**. The extra Jackson and jsoup requirements
 accommodate those released jars. You do not need to build Flow or any of the other examples first.
 
 ## 1. Build and open the application
 
 You need a **JDK 21 or newer**, **Maven 3.9 or newer**, a browser, and internet access for the first build.
-The instructions use Bash on macOS or Linux. Checked on 2026-11-26 with JDK 25, Maven 3.10.0 and Chromium:
-both launch modes, both buttons, the module identities, and the compiler experiment below.
+The instructions use Bash on macOS or Linux. The original beta2 walkthrough was checked on 2026-11-26
+with JDK 25, Maven 3.10.0 and Chromium: both launch modes, both buttons, the module identities, and the
+compiler experiment below. The beta3 build and jlink browser checks were repeated on 2026-11-27;
+see the [current verification scope](../README.md#published-beta-experiment-2540-beta3).
 Vaadin's frontend plugin downloads Node.js if needed; you do not have to run npm yourself.
 
 In a terminal, starting at the root of this repository:
@@ -217,7 +219,8 @@ Module boundaries alone do not promise faster startup, lower memory use, or a se
 Automatic modules cannot be used directly as inputs to `jlink`; the experiment links only JDK modules
 and keeps the library jars alongside them. This Jetty launch also does not exercise the separate class-loader
 and module-layer arrangements that expose failures in Vidocq and Quarkus. Successful clicks here do not
-mean that Quarkus's jlink image works. See the [beta2 results and remaining work](../README.md#published-beta-experiment-2540-beta2).
+mean that Quarkus's jlink image works. See the [beta3 checks](../README.md#published-beta-experiment-2540-beta3)
+and the historical beta2 findings below them.
 
 This example keeps the platform's default Atmosphere version for the baseline. To try the separately
 released module name, run `./run.sh -Patmosphere-jpms`; see the

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Apply platform beta2 to the unchanged Vidocq submodule. Its original POM uses
-# one version for Flow and components, but beta2 ships Flow beta1.
+# Apply platform beta3 to the unchanged Vidocq submodule. Its original POM uses
+# one version for Flow and components, but beta3 ships Flow beta2.
 set -euo pipefail
 cd "$(dirname "$0")/03-vidocq"
-beta_pom=$(mktemp "$PWD/.pom-beta2-XXXXXX")
+beta_pom=$(mktemp "$PWD/.pom-beta3-XXXXXX")
 trap 'rm -f "$beta_pom"' EXIT
 
 # Keep the temporary POM beside the original so source/resource paths and the
@@ -18,8 +18,8 @@ ns = {'m': namespace}
 tree = ET.parse('pom.xml')
 root = tree.getroot()
 properties = root.find('m:properties', ns)
-properties.find('m:flow.version', ns).text = '25.4.0-beta1'
-ET.SubElement(properties, f'{{{namespace}}}vaadin.version').text = '25.4.0-beta2'
+properties.find('m:flow.version', ns).text = '25.4.0-beta2'
+ET.SubElement(properties, f'{{{namespace}}}vaadin.version').text = '25.4.0-beta3'
 bom = root.find('m:dependencyManagement/m:dependencies/m:dependency', ns)
 assert bom.find('m:artifactId', ns).text == 'flow-bom'
 bom.find('m:artifactId', ns).text = 'vaadin-bom'

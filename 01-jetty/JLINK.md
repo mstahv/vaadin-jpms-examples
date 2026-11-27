@@ -4,6 +4,10 @@ We can already use **jlink to bundle a tailored Java runtime** with this applica
 published Vaadin beta dependencies. The app and library jars remain on the module path next to that
 runtime. The resulting directory starts without a separately installed JDK or JRE.
 
+The current branch builds platform **25.4.0-beta3** with Flow **25.4.0-beta2**. Its JBang-built runtime
+was checked in a browser on 2026-11-27, including module identities, server round trips and push.
+The size and memory tables below deliberately retain the original **beta2** measurements.
+
 This is a useful intermediate step. Linking the **application and all libraries into `lib/modules`**
 still fails with these releases: a direct `jlink --add-modules com.example.jpms.jetty` attempt reports
 `automatic module cannot be used with jlink: com.vaadin.flow.data`. This example does not generate

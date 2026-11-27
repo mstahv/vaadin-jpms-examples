@@ -20,16 +20,50 @@ The [Jetty jlink experiment](01-jetty/JLINK.md) bundles a custom Java runtime wi
 compares the total distribution size and process memory against a full JRE. It works with the published
 betas; linking the automatic Flow jars themselves into an image remains unsupported.
 
-Quarkus CR1 was checked again with platform beta2 on 2026-11-20: the fast-jar works with push; the jlink image still needs the patches
-and its push script still returns 404. See the [Quarkus results](04-quarkus/README.md#published-platform-beta-2540-beta2).
+Quarkus CR1 was checked with platform beta3 on 2026-11-27: the fast-jar works with push; the unpatched
+jlink image still fails at startup. See the [Quarkus results](04-quarkus/README.md#published-platform-beta-2540-beta3).
+
+## Published beta experiment: 25.4.0-beta3
+
+This branch, `test/vaadin-25.4.0-beta3`, carries the previously unpublished Jetty walkthrough,
+jlink packaging, JBang helper and measurement documentation forward from the beta2 branch.
+It imports **Vaadin platform 25.4.0-beta3**, which selects **Flow and vaadin-quarkus 25.4.0-beta2**
+and **Flow Components 25.4.0-beta3**. The frontend plugin and Jenesis plugin's Flow API use beta2 too.
+Versions were checked against the published [platform BOM](https://repo.maven.apache.org/maven2/com/vaadin/vaadin-bom/25.4.0-beta3/vaadin-bom-25.4.0-beta3.pom)
+and [Spring BOM](https://repo.maven.apache.org/maven2/com/vaadin/vaadin-spring-bom/25.4.0-beta3/vaadin-spring-bom-25.4.0-beta3.pom).
+
+The beta3 build settings cover Jetty, Jenesis, Quarkus and the Vidocq wrapper. The Vidocq submodule,
+Jetty 12.1.14 and Quarkus 4.0.0.CR1 remain unchanged. Run commands are the same as in the comparison
+below; on this branch they use beta3. No local Vaadin snapshot build is needed.
+
+**The named Open dependency has reached the platform:** license-checker is now `3.1.6`, whose published
+POM selects `open:8.5.0.6`. Atmosphere remains `3.0.5.slf4jvaadin1`; the `atmosphere-jpms` profile is
+still an explicit override. Inspection of `flow-server:25.4.0-beta2` confirms it remains an automatic
+module, so the existing Jackson/jsoup requirements are retained. Commercial licensing was not exercised.
+
+Checked on 2026-11-27 with JDK 25, Maven 3.10.0 and Chromium:
+
+| Example | Beta3 verification |
+|---|---|
+| `01-jetty` | Maven package and JBang jlink bundle pass; the 23-module runtime passes browser module-identity checks, 20 server round trips and 20 push updates. |
+| `02-jenesis` | Local plugin install and application build pass; browser view, server round trip, push and Vaadin Button pass. |
+| `03-vidocq` | Wrapper dependency resolution selects Flow beta2 and components beta3. Packaging and runtime checks were not repeated; the results below are from beta2. |
+| `04-quarkus` | Maven package passes; the fast-jar passes browser round-trip and push checks. The unpatched image still fails with `META-INF.VAADIN.config: Invalid package name`. The patched-image and Atmosphere-override checks below were not repeated. |
+
+The [size and memory tables](01-jetty/JLINK.md#results) and their raw samples remain the original
+**beta2** measurements. The beta3 smoke checks above do not replace them with new performance claims.
 
 ## Published beta experiment: 25.4.0-beta2
 
-This branch, `test/vaadin-25.4.0-beta2`, builds on the beta1 experiment and imports **Vaadin platform
+**Historical comparison:** the following findings were recorded on the beta2 branch. Commands are retained
+for reference; use that branch to reproduce the beta2 dependency set.
+
+The previous branch, `test/vaadin-25.4.0-beta2`, builds on the beta1 experiment and imports **Vaadin platform
 25.4.0-beta2 from Maven Central**, without running `build-snapshots.sh`. The platform BOM selects **Flow and
-vaadin-quarkus 25.4.0-beta1**, and **Flow Components 25.4.0-beta2**. There is no `flow-server:25.4.0-beta2` release;
-setting every artifact to beta2 would fail. The Flow frontend plugin and the Jenesis plugin's Flow API therefore
-stay at beta1 too. See the [platform release](https://github.com/vaadin/platform/releases/tag/25.4.0-beta2).
+vaadin-quarkus 25.4.0-beta1**, and **Flow Components 25.4.0-beta2**. At that check there was no
+`flow-server:25.4.0-beta2` release; setting every artifact to beta2 would fail. The Flow frontend plugin
+and the Jenesis plugin's Flow API therefore stayed at beta1 too. See the
+[platform release](https://github.com/vaadin/platform/releases/tag/25.4.0-beta2).
 
 The Maven examples and the Jenesis module descriptor import `vaadin-bom:25.4.0-beta2`. `03-vidocq` remains an
 unchanged Git submodule: [`vidocq-mvn.sh`](vidocq-mvn.sh) creates a temporary POM beside its original, imports the
@@ -181,7 +215,7 @@ tested; this branch leaves the pin out by default.
 ## Original JPMS snapshot experiments
 
 The remaining sections record the original snapshot setup and its results, for comparison. They are not the
-setup instructions or results for this beta branch. Use the commands above for platform 25.4.0-beta2.
+setup instructions or results for this beta branch. Use the current build settings for platform 25.4.0-beta3.
 
 The original experiments used Vaadin built from these branches:
 
