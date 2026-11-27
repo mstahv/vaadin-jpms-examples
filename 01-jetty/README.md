@@ -198,6 +198,25 @@ The [desktop-removal comparison](FLOW-BUILDS.md) adds
 [#26837](https://github.com/vaadin/flow/pull/26837) on top, keeping the two artifact sets separate.
 Together these changes simplify application configuration and allow smaller runtime distributions.
 
+## 7. Run the tests
+
+```sh
+mvn verify
+```
+
+`mvn test` runs `ModulesViewTest`, a browserless test of the view. `mvn verify` also runs
+`ModulesViewIT`: it starts the packaged application like `run.sh`, as a named module from the module
+path, in its own JVM, and uses TestBench to check the module list, the server round trip and push.
+Choose the browser with `-Dbrowser=chrome` (default) or `-Dbrowser=firefox`, and add `-Dheadless=false`
+to watch. TestBench needs a Vaadin license.
+
+The tests themselves are compiled and run on the **class path**: `pom.xml` sets `useModulePath` to
+`false` for `maven-compiler-plugin`'s test compilation, Surefire and Failsafe. On the module path,
+browserless-test's testers would split packages with the component jars, because they live in the
+components' own packages (`com.vaadin.flow.component.textfield.TextFieldTester` and so on). The
+application runs on the module path in the end-to-end test, so this setting doesn't hide module
+problems at run time.
+
 ## What do we gain, and what remains unfinished?
 
 **Useful today:** this application has an explicit dependency declaration, a private implementation
