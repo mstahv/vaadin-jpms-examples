@@ -1,0 +1,1894 @@
+diff --git a/flow-data/src/main/java/com/vaadin/flow/data/binder/AbstractBeanPropertyDefinition.java b/flow-data/src/main/java/com/vaadin/flow/data/binder/AbstractBeanPropertyDefinition.java
+index c8cd682..1c61731 100644
+--- a/flow-data/src/main/java/com/vaadin/flow/data/binder/AbstractBeanPropertyDefinition.java
++++ b/flow-data/src/main/java/com/vaadin/flow/data/binder/AbstractBeanPropertyDefinition.java
+@@ -16,6 +16,7 @@
+ package com.vaadin.flow.data.binder;
+ 
+ import java.beans.PropertyDescriptor;
++import java.lang.reflect.Method;
+ import java.lang.reflect.TypeVariable;
+ 
+ import com.vaadin.flow.internal.ReflectTools;
+@@ -37,50 +38,79 @@ import com.vaadin.flow.shared.util.SharedUtil;
+ public abstract class AbstractBeanPropertyDefinition<T, V>
+         implements PropertyDefinition<T, V> {
+ 
+-    private final PropertyDescriptor descriptor;
++    private final String name;
++    private final Method readMethod;
++    private final Method writeMethod;
+     private final BeanPropertySet<T> propertySet;
+     private final Class<?> propertyHolderType;
+ 
+     /**
+-     * Constructor for setting the immutable descriptor, property set and
+-     * property holder type used by this instance.
++     * Constructor for setting the immutable property, property set and property
++     * holder type used by this instance.
+      *
+      * @param propertySet
+      *            property set this property belongs to
+      * @param propertyHolderType
+      *            property holder type
+-     * @param descriptor
+-     *            property descriptor
++     * @param name
++     *            the name of the property
++     * @param readMethod
++     *            the getter of the property, not {@code null}
++     * @param writeMethod
++     *            the setter of the property, or {@code null} for a read-only
++     *            property
+      */
+     public AbstractBeanPropertyDefinition(BeanPropertySet<T> propertySet,
+-            Class<?> propertyHolderType, PropertyDescriptor descriptor) {
++            Class<?> propertyHolderType, String name, Method readMethod,
++            Method writeMethod) {
+         this.propertySet = propertySet;
+         this.propertyHolderType = propertyHolderType;
+-        this.descriptor = descriptor;
+-        if (descriptor.getReadMethod() == null) {
++        this.name = name;
++        this.readMethod = readMethod;
++        this.writeMethod = writeMethod;
++        if (readMethod == null) {
+             throw new IllegalArgumentException(
+                     "Bean property has no accessible getter: "
+-                            + propertySet.getBeanType() + "."
+-                            + descriptor.getName());
++                            + propertySet.getBeanType() + "." + name);
+         }
+     }
+ 
++    /**
++     * Constructor for setting the immutable descriptor, property set and
++     * property holder type used by this instance.
++     *
++     * @param propertySet
++     *            property set this property belongs to
++     * @param propertyHolderType
++     *            property holder type
++     * @param descriptor
++     *            property descriptor
++     * @deprecated Use
++     *             {@link #AbstractBeanPropertyDefinition(BeanPropertySet, Class, String, Method, Method)},
++     *             which needs no {@code java.desktop} module
++     */
++    @Deprecated(since = "25.4", forRemoval = true)
++    public AbstractBeanPropertyDefinition(BeanPropertySet<T> propertySet,
++            Class<?> propertyHolderType, PropertyDescriptor descriptor) {
++        this(propertySet, propertyHolderType, descriptor.getName(),
++                descriptor.getReadMethod(), descriptor.getWriteMethod());
++    }
++
+     @SuppressWarnings("unchecked")
+     @Override
+     public Class<V> getType() {
+         return (Class<V>) ReflectTools
+-                .convertPrimitiveType(descriptor.getPropertyType());
++                .convertPrimitiveType(readMethod.getReturnType());
+     }
+ 
+     @Override
+     public boolean isGenericType() {
+-        return descriptor.getReadMethod()
+-                .getGenericReturnType() instanceof TypeVariable<?>;
++        return readMethod.getGenericReturnType() instanceof TypeVariable<?>;
+     }
+ 
+     @Override
+     public String getName() {
+-        return descriptor.getName();
++        return name;
+     }
+ 
+     @Override
+@@ -93,13 +123,41 @@ public abstract class AbstractBeanPropertyDefinition<T, V>
+         return propertySet;
+     }
+ 
++    /**
++     * Gets the getter of this property.
++     *
++     * @return the getter, not {@code null}
++     */
++    protected Method getReadMethod() {
++        return readMethod;
++    }
++
++    /**
++     * Gets the setter of this property.
++     *
++     * @return the setter, or {@code null} for a read-only property
++     */
++    protected Method getWriteMethod() {
++        return writeMethod;
++    }
++
+     /**
+      * Gets the property descriptor of this instance.
+      *
+      * @return the property descriptor
++     * @deprecated Use {@link #getName()}, {@link #getReadMethod()} and
++     *             {@link #getWriteMethod()}, which need no {@code java.desktop}
++     *             module
+      */
++    @Deprecated(since = "25.4", forRemoval = true)
+     protected PropertyDescriptor getDescriptor() {
+-        return descriptor;
++        // A catch clause of IntrospectionException would make the JVM load
++        // java.desktop when it verifies this class
++        try {
++            return new PropertyDescriptor(name, readMethod, writeMethod);
++        } catch (Exception e) {
++            throw new IllegalStateException(e);
++        }
+     }
+ 
+     @Override
+diff --git a/flow-data/src/main/java/com/vaadin/flow/data/binder/BeanPropertySet.java b/flow-data/src/main/java/com/vaadin/flow/data/binder/BeanPropertySet.java
+index 669db99..0703551 100644
+--- a/flow-data/src/main/java/com/vaadin/flow/data/binder/BeanPropertySet.java
++++ b/flow-data/src/main/java/com/vaadin/flow/data/binder/BeanPropertySet.java
+@@ -15,14 +15,11 @@
+  */
+ package com.vaadin.flow.data.binder;
+ 
+-import java.beans.IntrospectionException;
+ import java.beans.PropertyDescriptor;
+ import java.io.IOException;
+ import java.io.Serializable;
+ import java.lang.reflect.InvocationTargetException;
+ import java.lang.reflect.Method;
+-import java.util.Comparator;
+-import java.util.HashMap;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -35,6 +32,7 @@ import java.util.stream.Collectors;
+ import java.util.stream.Stream;
+ 
+ import com.vaadin.flow.function.ValueProvider;
++import com.vaadin.flow.internal.BeanProperty;
+ import com.vaadin.flow.internal.BeanUtil;
+ 
+ /**
+@@ -115,14 +113,15 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+             extends AbstractBeanPropertyDefinition<T, V> {
+ 
+         public BeanPropertyDefinition(BeanPropertySet<T> propertySet,
+-                Class<T> propertyHolderType, PropertyDescriptor descriptor) {
+-            super(propertySet, propertyHolderType, descriptor);
++                Class<T> propertyHolderType, BeanProperty property) {
++            super(propertySet, propertyHolderType, property.name(),
++                    property.readMethod(), property.writeMethod());
+         }
+ 
+         @Override
+         public ValueProvider<T, V> getGetter() {
+             return bean -> {
+-                Method readMethod = getDescriptor().getReadMethod();
++                Method readMethod = getReadMethod();
+                 Object value = invokeWrapExceptions(readMethod, bean);
+                 return getType().cast(value);
+             };
+@@ -130,7 +129,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+ 
+         @Override
+         public Optional<Setter<T, V>> getSetter() {
+-            if (getDescriptor().getWriteMethod() == null) {
++            if (getWriteMethod() == null) {
+                 return Optional.empty();
+             }
+ 
+@@ -139,7 +138,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+                 // if its done outside the code block, that will produce
+                 // NotSerializableException because of some lambda compilation
+                 // magic
+-                Method innerSetter = getDescriptor().getWriteMethod();
++                Method innerSetter = getWriteMethod();
+                 invokeWrapExceptions(innerSetter, bean, value);
+             };
+             return Optional.of(setter);
+@@ -181,6 +180,28 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+ 
+         private final PropertyDefinition<T, ?> parent;
+ 
++        /**
++         * Creates a new instance of a nested property definition.
++         *
++         * @param propertySet
++         *            the {@link PropertySet} that this property belongs to
++         * @param parent
++         *            the parent property definition
++         * @param name
++         *            the name of the property in the bean type of the parent
++         * @param readMethod
++         *            the getter of the property, not {@code null}
++         * @param writeMethod
++         *            the setter of the property, or {@code null} for a
++         *            read-only property
++         */
++        public NestedBeanPropertyDefinition(BeanPropertySet<T> propertySet,
++                PropertyDefinition<T, ?> parent, String name, Method readMethod,
++                Method writeMethod) {
++            super(propertySet, parent.getType(), name, readMethod, writeMethod);
++            this.parent = parent;
++        }
++
+         /**
+          * Creates a new instance of a nested property definition.
+          *
+@@ -190,18 +211,28 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+          *            the parent property definition
+          * @param descriptor
+          *            the property descriptor
++         * @deprecated Use
++         *             {@link #NestedBeanPropertyDefinition(BeanPropertySet, PropertyDefinition, String, Method, Method)},
++         *             which needs no {@code java.desktop} module
+          */
++        @Deprecated(since = "25.4", forRemoval = true)
+         public NestedBeanPropertyDefinition(BeanPropertySet<T> propertySet,
+                 PropertyDefinition<T, ?> parent,
+                 PropertyDescriptor descriptor) {
+-            super(propertySet, parent.getType(), descriptor);
+-            this.parent = parent;
++            this(propertySet, parent, descriptor.getName(),
++                    descriptor.getReadMethod(), descriptor.getWriteMethod());
++        }
++
++        private NestedBeanPropertyDefinition(BeanPropertySet<T> propertySet,
++                PropertyDefinition<T, ?> parent, BeanProperty property) {
++            this(propertySet, parent, property.name(), property.readMethod(),
++                    property.writeMethod());
+         }
+ 
+         @Override
+         public ValueProvider<T, V> getGetter() {
+             return bean -> {
+-                Method readMethod = getDescriptor().getReadMethod();
++                Method readMethod = getReadMethod();
+                 Object value = invokeWrapExceptions(readMethod,
+                         parent.getGetter().apply(bean));
+                 return getType().cast(value);
+@@ -210,7 +241,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+ 
+         @Override
+         public Optional<Setter<T, V>> getSetter() {
+-            if (getDescriptor().getWriteMethod() == null) {
++            if (getWriteMethod() == null) {
+                 return Optional.empty();
+             }
+ 
+@@ -219,7 +250,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+                 // if its done outside the code block, that will produce
+                 // NotSerializableException because of some lambda compilation
+                 // magic
+-                Method innerSetter = getDescriptor().getWriteMethod();
++                Method innerSetter = getWriteMethod();
+                 invokeWrapExceptions(innerSetter,
+                         parent.getGetter().apply(bean), value);
+             };
+@@ -329,20 +360,13 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+     private BeanPropertySet(InstanceKey<T> instanceKey) {
+         this.instanceKey = instanceKey;
+ 
+-        try {
+-            definitions = BeanUtil.getBeanPropertyDescriptors(instanceKey.type)
+-                    .stream().filter(BeanPropertySet::hasNonObjectReadMethod)
+-                    .map(descriptor -> new BeanPropertyDefinition<>(this,
+-                            instanceKey.type, descriptor))
+-                    .collect(Collectors.toMap(PropertyDefinition::getName,
+-                            Function.identity(), this::mergePropertyDefinitions,
+-                            LinkedHashMap::new));
+-        } catch (IntrospectionException e) {
+-            throw new IllegalArgumentException(
+-                    "Cannot find property descriptors for "
+-                            + instanceKey.type.getName(),
+-                    e);
+-        }
++        definitions = BeanUtil.getBeanProperties(instanceKey.type).stream()
++                .filter(BeanPropertySet::hasNonObjectReadMethod)
++                .map(property -> new BeanPropertyDefinition<>(this,
++                        instanceKey.type, property))
++                .collect(Collectors.toMap(PropertyDefinition::getName,
++                        Function.identity(), this::mergePropertyDefinitions,
++                        LinkedHashMap::new));
+     }
+ 
+     private PropertyDefinition<T, ?> mergePropertyDefinitions(
+@@ -366,7 +390,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+     private BeanPropertySet(InstanceKey<T> instanceKey,
+             Map<String, PropertyDefinition<T, ?>> definitions) {
+         this.instanceKey = instanceKey;
+-        this.definitions = new HashMap<>(definitions);
++        this.definitions = new LinkedHashMap<>(definitions);
+     }
+ 
+     private BeanPropertySet(InstanceKey<T> instanceKey,
+@@ -389,7 +413,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+         if (parentDefinitions == null) {
+             return;
+         }
+-        Map<String, PropertyDefinition<T, ?>> moreProps = new HashMap<>();
++        Map<String, PropertyDefinition<T, ?>> moreProps = new LinkedHashMap<>();
+         for (String parentPropertyKey : parentDefinitions.keySet()) {
+             PropertyDefinition<T, ?> parentProperty = parentDefinitions
+                     .get(parentPropertyKey);
+@@ -403,25 +427,15 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+                 continue;
+             }
+ 
+-            try {
+-                List<PropertyDescriptor> descriptors = BeanUtil
+-                        .getBeanPropertyDescriptors(type).stream()
+-                        .filter(BeanPropertySet::hasNonObjectReadMethod)
+-                        .toList();
+-                for (PropertyDescriptor descriptor : descriptors) {
+-                    String name = parentPropertyKey + "."
+-                            + descriptor.getName();
+-                    PropertyDescriptor subDescriptor = BeanUtil
+-                            .getPropertyDescriptor(instanceKey.type, name);
+-                    moreProps.put(name, new NestedBeanPropertyDefinition<>(this,
+-                            parentProperty, subDescriptor));
+-
+-                }
+-            } catch (IntrospectionException e) {
+-                throw new IllegalArgumentException(
+-                        "Error finding nested property descriptors for "
+-                                + type.getName(),
+-                        e);
++            List<BeanProperty> properties = BeanUtil.getBeanProperties(type)
++                    .stream().filter(BeanPropertySet::hasNonObjectReadMethod)
++                    .toList();
++            for (BeanProperty property : properties) {
++                String name = parentPropertyKey + "." + property.name();
++                BeanProperty subProperty = BeanUtil
++                        .getBeanProperty(instanceKey.type, name);
++                moreProps.put(name, new NestedBeanPropertyDefinition<>(this,
++                        parentProperty, subProperty));
+             }
+         }
+         if (moreProps.size() > 0) {
+@@ -485,12 +499,7 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+ 
+     @Override
+     public Stream<PropertyDefinition<T, ?>> getProperties() {
+-        if (instanceKey.isRecord) {
+-            return definitions.values().stream();
+-        } else {
+-            return definitions.values().stream()
+-                    .sorted(Comparator.comparing(PropertyDefinition::getName));
+-        }
++        return definitions.values().stream();
+     }
+ 
+     @Override
+@@ -499,34 +508,25 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+         Optional<PropertyDefinition<T, ?>> definition = Optional
+                 .ofNullable(definitions.get(name));
+         if (!definition.isPresent() && name.contains(".")) {
+-            try {
+-                String parentName = name.substring(0, name.lastIndexOf('.'));
+-                Optional<PropertyDefinition<T, ?>> parent = getProperty(
+-                        parentName);
+-                if (!parent.isPresent()) {
+-                    throw new IllegalArgumentException(
+-                            "Cannot find property descriptor [" + parentName
+-                                    + "] for " + instanceKey.type.getName());
+-                }
+-
+-                Optional<PropertyDescriptor> descriptor = Optional.ofNullable(
+-                        BeanUtil.getPropertyDescriptor(instanceKey.type, name));
+-                if (descriptor.isPresent()) {
+-                    NestedBeanPropertyDefinition<T, ?> nestedDefinition = new NestedBeanPropertyDefinition<>(
+-                            this, parent.get(), descriptor.get());
+-                    definitions.put(name, nestedDefinition);
+-                    return Optional.of(nestedDefinition);
+-                } else {
+-                    throw new IllegalArgumentException(
+-                            "Cannot find property descriptor [" + name
+-                                    + "] for " + instanceKey.type.getName());
+-                }
++            String parentName = name.substring(0, name.lastIndexOf('.'));
++            Optional<PropertyDefinition<T, ?>> parent = getProperty(parentName);
++            if (!parent.isPresent()) {
++                throw new IllegalArgumentException(
++                        "Cannot find property descriptor [" + parentName
++                                + "] for " + instanceKey.type.getName());
++            }
+ 
+-            } catch (IntrospectionException e) {
++            BeanProperty property = BeanUtil.getBeanProperty(instanceKey.type,
++                    name);
++            if (property != null) {
++                NestedBeanPropertyDefinition<T, ?> nestedDefinition = new NestedBeanPropertyDefinition<>(
++                        this, parent.get(), property);
++                definitions.put(name, nestedDefinition);
++                return Optional.of(nestedDefinition);
++            } else {
+                 throw new IllegalArgumentException(
+-                        "Cannot find property descriptors for "
+-                                + instanceKey.type.getName(),
+-                        e);
++                        "Cannot find property descriptor [" + name + "] for "
++                                + instanceKey.type.getName());
+             }
+         }
+         return definition;
+@@ -541,9 +541,8 @@ public class BeanPropertySet<T> implements PropertySet<T> {
+         return instanceKey.type;
+     }
+ 
+-    private static boolean hasNonObjectReadMethod(
+-            PropertyDescriptor descriptor) {
+-        Method readMethod = descriptor.getReadMethod();
++    private static boolean hasNonObjectReadMethod(BeanProperty property) {
++        Method readMethod = property.readMethod();
+         return readMethod != null
+                 && readMethod.getDeclaringClass() != Object.class;
+     }
+diff --git a/flow-data/src/main/java/com/vaadin/flow/data/binder/Binder.java b/flow-data/src/main/java/com/vaadin/flow/data/binder/Binder.java
+index 4e12098..3344573 100644
+--- a/flow-data/src/main/java/com/vaadin/flow/data/binder/Binder.java
++++ b/flow-data/src/main/java/com/vaadin/flow/data/binder/Binder.java
+@@ -1362,7 +1362,7 @@ public class Binder<BEAN> implements Serializable {
+             }
+ 
+             boolean isPrimitive = definition instanceof AbstractBeanPropertyDefinition<?, ?> abpd
+-                    && abpd.getDescriptor().getPropertyType().isPrimitive();
++                    && abpd.getReadMethod().getReturnType().isPrimitive();
+             BindingBuilder<BEAN, ?> finalBinding = withConverter(isPrimitive
+                     ? createConverterForPrimitive(definition.getType())
+                     : createConverter(definition.getType()), false);
+diff --git a/flow-data/src/test/java/com/vaadin/flow/data/binder/BeanPropertySetTest.java b/flow-data/src/test/java/com/vaadin/flow/data/binder/BeanPropertySetTest.java
+index 3c75ac1..19fe5e3 100644
+--- a/flow-data/src/test/java/com/vaadin/flow/data/binder/BeanPropertySetTest.java
++++ b/flow-data/src/test/java/com/vaadin/flow/data/binder/BeanPropertySetTest.java
+@@ -540,9 +540,11 @@ class BeanPropertySetTest {
+                 .toList();
+ 
+         assertEquals(4, defs.size());
+-        assertEquals("firstName", defs.get(0).getName());
++        // The fields in their order, then the properties of the default
++        // methods, which have no field
++        assertEquals("lastName", defs.get(0).getName());
+         assertEquals(String.class, defs.get(0).getType());
+-        assertEquals("lastName", defs.get(1).getName());
++        assertEquals("firstName", defs.get(1).getName());
+         assertEquals(String.class, defs.get(1).getType());
+         assertEquals("name", defs.get(2).getName());
+         assertEquals(String.class, defs.get(2).getType());
+diff --git a/flow-data/src/test/java/com/vaadin/flow/data/binder/WithoutJavaDesktopTest.java b/flow-data/src/test/java/com/vaadin/flow/data/binder/WithoutJavaDesktopTest.java
+new file mode 100644
+index 0000000..8e9887f
+--- /dev/null
++++ b/flow-data/src/test/java/com/vaadin/flow/data/binder/WithoutJavaDesktopTest.java
+@@ -0,0 +1,301 @@
++/*
++ * Copyright 2000-2026 Vaadin Ltd.
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
++ * use this file except in compliance with the License. You may obtain a copy of
++ * the License at
++ *
++ * http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++ * License for the specific language governing permissions and limitations under
++ * the License.
++ */
++package com.vaadin.flow.data.binder;
++
++import jakarta.servlet.ServletContext;
++
++import java.io.IOException;
++import java.lang.module.ModuleDescriptor;
++import java.lang.module.ModuleFinder;
++import java.lang.module.ModuleReference;
++import java.lang.reflect.Field;
++import java.lang.reflect.Proxy;
++import java.net.URISyntaxException;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeSet;
++import java.util.concurrent.TimeUnit;
++import java.util.jar.JarFile;
++import java.util.stream.Collectors;
++import java.util.stream.Stream;
++
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.JsonNode;
++
++import com.vaadin.flow.dom.Element;
++import com.vaadin.flow.internal.BeanUtil;
++import com.vaadin.flow.internal.JacksonSerializer;
++import com.vaadin.flow.internal.ReflectTools;
++import com.vaadin.flow.server.PWA;
++import com.vaadin.flow.server.PwaRegistry;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/**
++ * Checks that Flow runs without the {@code java.desktop} module, which is about
++ * a quarter of a {@code jlink} image: a JVM without the module loads every
++ * class of flow-server and flow-data, and uses the bean properties of
++ * flow-server and the property sets of the binder.
++ */
++class WithoutJavaDesktopTest {
++
++    /**
++     * Classes that may need {@code java.desktop} when they are loaded: the
++     * runtime generation of PWA icons.
++     */
++    private static final Set<String> NEED_JAVA_DESKTOP = Set
++            .of("com.vaadin.flow.server.PwaIcon$Drawing");
++
++    @Test
++    void flowRunsWithoutJavaDesktop()
++            throws IOException, InterruptedException, URISyntaxException {
++        List<String> command = new ArrayList<>();
++        command.add(Path.of(System.getProperty("java.home"), "bin", "java")
++                .toString());
++        command.add("--limit-modules");
++        command.add(String.join(",", modulesWithoutJavaDesktop()));
++        command.add("-cp");
++        command.add(System.getProperty("java.class.path"));
++        command.add(Probe.class.getName());
++        command.add(codeSource(BeanUtil.class).toString());
++        command.add(codeSource(BeanPropertySet.class).toString());
++
++        Process process = new ProcessBuilder(command).redirectErrorStream(true)
++                .start();
++        String output = new String(process.getInputStream().readAllBytes(),
++                StandardCharsets.UTF_8);
++        assertTrue(process.waitFor(2, TimeUnit.MINUTES));
++        assertEquals(0, process.exitValue(), output);
++
++        Set<String> needJavaDesktop = output.lines()
++                .filter(line -> line.startsWith(Probe.NEEDS_JAVA_DESKTOP))
++                .map(line -> line.substring(Probe.NEEDS_JAVA_DESKTOP.length()))
++                .collect(Collectors.toCollection(TreeSet::new));
++        assertEquals(NEED_JAVA_DESKTOP, needJavaDesktop, output);
++    }
++
++    /**
++     * The system modules that neither are nor require {@code java.desktop}.
++     */
++    private static Set<String> modulesWithoutJavaDesktop() {
++        Map<String, ModuleDescriptor> modules = ModuleFinder.ofSystem()
++                .findAll().stream().map(ModuleReference::descriptor)
++                .collect(Collectors.toMap(ModuleDescriptor::name,
++                        descriptor -> descriptor));
++        Set<String> excluded = new HashSet<>(Set.of("java.desktop"));
++        boolean changed = true;
++        while (changed) {
++            changed = false;
++            for (ModuleDescriptor descriptor : modules.values()) {
++                if (!excluded.contains(descriptor.name()) && descriptor
++                        .requires().stream()
++                        .filter(requires -> !requires.modifiers().contains(
++                                ModuleDescriptor.Requires.Modifier.STATIC))
++                        .anyMatch(requires -> excluded
++                                .contains(requires.name()))) {
++                    excluded.add(descriptor.name());
++                    changed = true;
++                }
++            }
++        }
++        Set<String> result = new TreeSet<>(modules.keySet());
++        result.removeAll(excluded);
++        return result;
++    }
++
++    private static Path codeSource(Class<?> type) throws URISyntaxException {
++        return Path.of(type.getProtectionDomain().getCodeSource().getLocation()
++                .toURI());
++    }
++
++    /**
++     * Runs in the JVM without {@code java.desktop}. Prints the classes that
++     * cannot be loaded without it, and exits with a non-zero status if
++     * something else fails.
++     */
++    public static class Probe {
++
++        static final String NEEDS_JAVA_DESKTOP = "needs java.desktop: ";
++
++        public static void main(String[] args) throws Exception {
++            if (ModuleLayer.boot().findModule("java.desktop").isPresent()) {
++                throw new IllegalStateException(
++                        "java.desktop is in the boot layer");
++            }
++            for (String location : args) {
++                for (String className : classNames(Path.of(location))) {
++                    loadClass(className);
++                }
++            }
++            useBeanProperties();
++            usePwaWithoutGeneratedIcons();
++            System.out.println("done");
++        }
++
++        private static void loadClass(String className) {
++            try {
++                // Initializing a class links it: the JVM verifies it and
++                // loads the types the verification needs
++                Class.forName(className, true, Probe.class.getClassLoader());
++            } catch (Throwable e) {
++                for (Throwable cause = e; cause != null; cause = cause
++                        .getCause()) {
++                    String message = String.valueOf(cause.getMessage());
++                    if (message.startsWith("java/awt/")
++                            || message.startsWith("java/beans/")
++                            || message.startsWith("javax/imageio/")) {
++                        System.out.println(NEEDS_JAVA_DESKTOP + className);
++                        return;
++                    }
++                }
++                // Other classes need what this JVM does not set up, such as
++                // a running service, which does not matter here
++            }
++        }
++
++        private static List<String> classNames(Path location)
++                throws IOException {
++            Stream<String> entries;
++            if (Files.isDirectory(location)) {
++                try (Stream<Path> files = Files.walk(location)) {
++                    entries = files.map(file -> location.relativize(file)
++                            .toString().replace('\\', '/')).toList().stream();
++                }
++            } else {
++                try (JarFile jar = new JarFile(location.toFile())) {
++                    entries = jar.stream().map(entry -> entry.getName())
++                            .toList().stream();
++                }
++            }
++            return entries
++                    .filter(name -> name.endsWith(".class")
++                            && !name.contains("module-info")
++                            && !name.startsWith("META-INF/"))
++                    .map(name -> name
++                            .substring(0, name.length() - ".class".length())
++                            .replace('/', '.'))
++                    .sorted().toList();
++        }
++
++        private static void useBeanProperties() throws Exception {
++            Person person = new Person();
++            person.setName("Ada");
++            person.setAge(36);
++            person.getAddress().setCity("London");
++
++            PropertySet<Person> propertySet = BeanPropertySet.get(Person.class,
++                    true, PropertyFilterDefinition.getDefaultFilter());
++            PropertyDefinition<Person, ?> city = propertySet
++                    .getProperty("address.city").orElseThrow();
++            check("London", city.getGetter().apply(person));
++            @SuppressWarnings("unchecked")
++            PropertyDefinition<Person, Integer> age = (PropertyDefinition<Person, Integer>) propertySet
++                    .getProperty("age").orElseThrow();
++            age.getSetter().orElseThrow().accept(person, 37);
++            check(37, person.getAge());
++
++            JsonNode json = JacksonSerializer.toJson(person);
++            check("Ada", json.get("name").asString());
++            Person copy = JacksonSerializer.toObject(Person.class, json);
++            check("Ada", copy.getName());
++
++            check(List.of("name", "age", "address.city"),
++                    BeanUtil.getBeanPropertyPaths(Person.class));
++
++            Field name = Person.class.getDeclaredField("name");
++            check("Ada", ReflectTools.getJavaFieldValue(person, name));
++
++            new Element("div").addEventListener("click", event -> {
++            }).addEventData(Person.class);
++        }
++
++        /**
++         * Without generated icons, a PWA would draw them at run time with AWT:
++         * they are left out instead.
++         */
++        private static void usePwaWithoutGeneratedIcons() throws IOException {
++            ServletContext servletContext = (ServletContext) Proxy
++                    .newProxyInstance(Probe.class.getClassLoader(),
++                            new Class<?>[] { ServletContext.class },
++                            (proxy, method, methodArgs) -> null);
++            PwaRegistry registry = new PwaRegistry(
++                    PwaApplication.class.getAnnotation(PWA.class),
++                    servletContext);
++            check(List.of(), registry.getIcons());
++            check(true, registry.getManifestJson().contains("Probe"));
++        }
++
++        private static void check(Object expected, Object actual) {
++            if (!expected.equals(actual)) {
++                throw new AssertionError(
++                        "Expected " + expected + " but got " + actual);
++            }
++        }
++    }
++
++    @PWA(name = "Probe", shortName = "Probe")
++    public static class PwaApplication {
++    }
++
++    public static class Person {
++        private String name;
++        private int age;
++        private Address address = new Address();
++
++        public String getName() {
++            return name;
++        }
++
++        public void setName(String name) {
++            this.name = name;
++        }
++
++        public int getAge() {
++            return age;
++        }
++
++        public void setAge(int age) {
++            this.age = age;
++        }
++
++        public Address getAddress() {
++            return address;
++        }
++
++        public void setAddress(Address address) {
++            this.address = address;
++        }
++    }
++
++    public static class Address {
++        private String city;
++
++        public String getCity() {
++            return city;
++        }
++
++        public void setCity(String city) {
++            this.city = city;
++        }
++    }
++}
+diff --git a/flow-server/src/main/java/com/vaadin/flow/dom/DomListenerRegistration.java b/flow-server/src/main/java/com/vaadin/flow/dom/DomListenerRegistration.java
+index fa7ccc5..68982c5 100644
+--- a/flow-server/src/main/java/com/vaadin/flow/dom/DomListenerRegistration.java
++++ b/flow-server/src/main/java/com/vaadin/flow/dom/DomListenerRegistration.java
+@@ -15,7 +15,6 @@
+  */
+ package com.vaadin.flow.dom;
+ 
+-import java.beans.IntrospectionException;
+ import java.util.List;
+ import java.util.Objects;
+ import java.util.Set;
+@@ -721,14 +720,9 @@ public interface DomListenerRegistration extends Registration {
+         if (type == null) {
+             throw new IllegalArgumentException("Type cannot be null");
+         }
+-        try {
+-            // Not checked as property paths, see addEventDetail(Class)
+-            ElementListenerMap.addEventData(this,
+-                    BeanUtil.getBeanPropertyPaths(type));
+-        } catch (IntrospectionException e) {
+-            throw new IllegalArgumentException(
+-                    "Failed to introspect type: " + type.getName(), e);
+-        }
++        // Not checked as property paths, see addEventDetail(Class)
++        ElementListenerMap.addEventData(this,
++                BeanUtil.getBeanPropertyPaths(type));
+         return this;
+     }
+ 
+@@ -855,17 +849,12 @@ public interface DomListenerRegistration extends Registration {
+         if (type == null) {
+             throw new IllegalArgumentException("Type cannot be null");
+         }
+-        try {
+-            // Not checked as property paths: the bean may come from code
+-            // that the application can't change, and a property name that is
+-            // not an ASCII identifier works as a compiled expression
+-            ElementListenerMap.addEventData(this,
+-                    BeanUtil.getBeanPropertyPaths(type).stream()
+-                            .map(path -> "event.detail." + path).toList());
+-        } catch (IntrospectionException e) {
+-            throw new IllegalArgumentException(
+-                    "Failed to introspect type: " + type.getName(), e);
+-        }
++        // Not checked as property paths: the bean may come from code
++        // that the application can't change, and a property name that is
++        // not an ASCII identifier works as a compiled expression
++        ElementListenerMap.addEventData(this,
++                BeanUtil.getBeanPropertyPaths(type).stream()
++                        .map(path -> "event.detail." + path).toList());
+         return this;
+     }
+ 
+diff --git a/flow-server/src/main/java/com/vaadin/flow/internal/BeanProperty.java b/flow-server/src/main/java/com/vaadin/flow/internal/BeanProperty.java
+new file mode 100644
+index 0000000..efff4cc
+--- /dev/null
++++ b/flow-server/src/main/java/com/vaadin/flow/internal/BeanProperty.java
+@@ -0,0 +1,52 @@
++/*
++ * Copyright 2000-2026 Vaadin Ltd.
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
++ * use this file except in compliance with the License. You may obtain a copy of
++ * the License at
++ *
++ * http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++ * License for the specific language governing permissions and limitations under
++ * the License.
++ */
++package com.vaadin.flow.internal;
++
++import java.io.Serializable;
++import java.lang.reflect.Method;
++
++/**
++ * A property of a bean, a record or an interface, found by its accessor
++ * methods, see {@link BeanUtil#getBeanProperties(Class)}.
++ * <p>
++ * Takes the place of {@code java.beans.PropertyDescriptor}, so that Flow does
++ * not need the {@code java.desktop} module.
++ * <p>
++ * For internal use only. May be renamed or removed in a future release.
++ *
++ * @param name
++ *            the name of the property
++ * @param readMethod
++ *            the getter, or {@code null} for a write-only property
++ * @param writeMethod
++ *            the setter, or {@code null} for a read-only property
++ */
++public record BeanProperty(String name, Method readMethod,
++        Method writeMethod) implements Serializable {
++
++    /**
++     * Gets the type of the property: the return type of the getter, or the
++     * parameter type of the setter of a write-only property.
++     *
++     * @return the type of the property
++     */
++    public Class<?> type() {
++        if (readMethod != null) {
++            return readMethod.getReturnType();
++        }
++        return writeMethod.getParameterTypes()[0];
++    }
++}
+diff --git a/flow-server/src/main/java/com/vaadin/flow/internal/BeanUtil.java b/flow-server/src/main/java/com/vaadin/flow/internal/BeanUtil.java
+index 4b9debb..c67a8d3 100644
+--- a/flow-server/src/main/java/com/vaadin/flow/internal/BeanUtil.java
++++ b/flow-server/src/main/java/com/vaadin/flow/internal/BeanUtil.java
+@@ -15,23 +15,32 @@
+  */
+ package com.vaadin.flow.internal;
+ 
+-import java.beans.BeanInfo;
+ import java.beans.IntrospectionException;
+-import java.beans.Introspector;
+ import java.beans.PropertyDescriptor;
+ import java.io.Serializable;
++import java.lang.reflect.Field;
+ import java.lang.reflect.InvocationTargetException;
+ import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
+ import java.lang.reflect.RecordComponent;
+ import java.util.ArrayList;
+-import java.util.LinkedHashMap;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.LinkedHashSet;
+ import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeSet;
+ 
+ import org.slf4j.LoggerFactory;
+ 
+ /**
+  * Utility class for Java Beans information access.
+  * <p>
++ * Properties are found by their accessor methods with plain reflection, as
++ * {@code java.beans.Introspector} does, so that Flow does not need the
++ * {@code java.desktop} module.
++ * <p>
+  * For internal use only. May be renamed or removed in a future release.
+  *
+  *
+@@ -44,100 +53,129 @@ public final class BeanUtil implements Serializable {
+     }
+ 
+     /**
+-     * Returns the property descriptors of a class, a record, or an interface.
+-     *
+-     * For an interface, superinterfaces are also iterated as Introspector does
+-     * not take them into account (Oracle Java bug 4275879), but in that case,
+-     * both the setter and the getter for a property must be in the same
+-     * interface and should not be overridden in subinterfaces for the discovery
+-     * to work correctly.
++     * Returns the properties of a class, a record, or an interface.
+      * <p>
+-     * NOTE : This utility method relies on introspection (and returns
+-     * PropertyDescriptor) which is a part of java.beans package. The latter
+-     * package could require bigger JDK in the future (with Java 9+). So it may
+-     * be changed in the future.
++     * The properties of a record are its components, in their order. The
++     * properties of a class or an interface are found by their public getters
++     * and setters, including the inherited ones and the default methods of
++     * interfaces, as {@code java.beans.Introspector} finds them: a getter is a
++     * method that {@link ReflectTools#isGetter(Method)} accepts, and a setter
++     * is a method that {@link ReflectTools#isSetter(Method)} accepts and that
++     * takes the type of the getter.
+      * <p>
+-     * For interfaces, the iteration is depth first and the properties of
+-     * superinterfaces are returned before those of their subinterfaces.
++     * The properties are in the order of their fields in the source code, the
++     * fields of a superclass first, as {@link Class#getDeclaredFields()}
++     * returns them in practice, followed by the properties without a field of
++     * the same name, sorted by name. The order of methods is not kept by the
++     * JVM, so a property without a field has no order of its own.
+      *
+      * @param beanType
+      *            the type whose properties to query
+-     * @return a list of property descriptors of the given type
+-     * @throws IntrospectionException
+-     *             if the introspection fails
++     * @return a list of the properties of the given type
+      */
+-    public static List<PropertyDescriptor> getBeanPropertyDescriptors(
+-            final Class<?> beanType) throws IntrospectionException {
++    public static List<BeanProperty> getBeanProperties(
++            final Class<?> beanType) {
++        List<BeanProperty> properties = new ArrayList<>();
+         if (beanType == null) {
+-            return new ArrayList<>();
++            return properties;
+         }
+-        List<PropertyDescriptor> descriptorsWithDuplicates = internalGetBeanPropertyDescriptors(
+-                beanType);
+-
+-        // As we scan for default methods, we might get duplicates
+-        // for the same property, so we need to remove them.
+-        // We prefer to keep a class property over an interface
+-        // property.
+-        LinkedHashMap<String, PropertyDescriptor> descriptors = new LinkedHashMap<>();
+-        for (PropertyDescriptor descriptor : descriptorsWithDuplicates) {
+-            String name = descriptor.getName();
+-            if (descriptors.containsKey(name)) {
+-                PropertyDescriptor existing = descriptors.get(name);
+-                // If the existing descriptor is from a class, keep it
+-                // otherwise replace it with the new one.
+-                if (existing.getReadMethod() != null && !existing
+-                        .getReadMethod().getDeclaringClass().isInterface()) {
+-                    continue;
+-                }
+-                // Merge read/write methods from separate descriptors
+-                descriptor = mergeDescriptors(existing, descriptor);
++        if (beanType.isRecord()) {
++            for (RecordComponent component : beanType.getRecordComponents()) {
++                properties.add(new BeanProperty(component.getName(),
++                        component.getAccessor(), null));
+             }
+-            descriptors.put(name, descriptor);
++            return properties;
+         }
+ 
+-        return new ArrayList<>(descriptors.values());
+-    }
++        Map<String, Method> readMethods = new HashMap<>();
++        Map<String, List<Method>> writeMethods = new HashMap<>();
++        for (Method method : beanType.getMethods()) {
++            if (Modifier.isStatic(method.getModifiers())) {
++                continue;
++            }
++            String readName = getReadPropertyName(method);
++            if (readName != null) {
++                readMethods.merge(readName, method, BeanUtil::preferReadMethod);
++            }
++            String writeName = getWritePropertyName(method);
++            if (writeName != null) {
++                writeMethods.computeIfAbsent(writeName, k -> new ArrayList<>())
++                        .add(method);
++            }
++        }
+ 
+-    private static PropertyDescriptor mergeDescriptors(
+-            PropertyDescriptor existing, PropertyDescriptor incoming) {
+-        Method read = incoming.getReadMethod() != null
+-                ? incoming.getReadMethod()
+-                : existing.getReadMethod();
+-        Method write = incoming.getWriteMethod() != null
+-                ? incoming.getWriteMethod()
+-                : existing.getWriteMethod();
+-        try {
+-            return new PropertyDescriptor(incoming.getName(), read, write);
+-        } catch (IntrospectionException e) {
+-            // Fall back to incoming if merge fails
+-            return incoming;
++        TreeSet<String> withoutField = new TreeSet<>(readMethods.keySet());
++        withoutField.addAll(writeMethods.keySet());
++        List<String> names = new ArrayList<>();
++        for (String field : getFieldNames(beanType)) {
++            if (withoutField.remove(field)) {
++                names.add(field);
++            }
++        }
++        names.addAll(withoutField);
++        for (String name : names) {
++            Method readMethod = readMethods.get(name);
++            Method writeMethod = findWriteMethod(writeMethods.get(name),
++                    readMethod);
++            if (readMethod != null || writeMethod != null) {
++                properties.add(new BeanProperty(name, readMethod, writeMethod));
++            }
+         }
++        return properties;
+     }
+ 
+-    private static List<PropertyDescriptor> internalGetBeanPropertyDescriptors(
+-            Class<?> beanType) throws IntrospectionException {
+-
+-        if (beanType.isRecord()) {
+-            List<PropertyDescriptor> propertyDescriptors = new ArrayList<>();
+-
+-            for (RecordComponent component : beanType.getRecordComponents()) {
+-                propertyDescriptors.add(new PropertyDescriptor(
+-                        component.getName(), component.getAccessor(), null));
++    /**
++     * Returns the property with the given name of a class, a record, or an
++     * interface. The property name may refer to a nested property, e.g.
++     * "property.subProperty" or "property.subProperty1.subProperty2". The
++     * property must have a public read method (or a chain of read methods in
++     * case of a nested property), which is not declared by {@link Object}.
++     *
++     * @param beanType
++     *            the type declaring the property
++     * @param propertyName
++     *            the name of the property
++     * @return the property, or {@code null} if there is no such property
++     */
++    public static BeanProperty getBeanProperty(Class<?> beanType,
++            String propertyName) {
++        if (propertyName.contains(".")) {
++            String[] parts = propertyName.split("\\.", 2);
++            // Get the type of the field in the bean class
++            BeanProperty parent = getBeanProperty(beanType, parts[0]);
++            // Find the rest from the sub type
++            return getBeanProperty(parent == null ? null : parent.type(),
++                    parts[1]);
++        }
++        for (BeanProperty property : getBeanProperties(beanType)) {
++            Method readMethod = property.readMethod();
++            if (property.name().equals(propertyName) && readMethod != null
++                    && readMethod.getDeclaringClass() != Object.class) {
++                return property;
+             }
+-            return propertyDescriptors;
+         }
+-        // Introspector does not consider superinterfaces of
+-        // an interface nor does it consider default methods of interfaces.
+-        List<PropertyDescriptor> propertyDescriptors = new ArrayList<>();
++        return null;
++    }
+ 
+-        for (Class<?> cls : beanType.getInterfaces()) {
+-            propertyDescriptors.addAll(internalGetBeanPropertyDescriptors(cls));
++    /**
++     * Returns the property descriptors of a class, a record, or an interface.
++     *
++     * @param beanType
++     *            the type whose properties to query
++     * @return a list of property descriptors of the given type
++     * @throws IntrospectionException
++     *             if a descriptor cannot be created
++     * @deprecated Use {@link #getBeanProperties(Class)}, which needs no
++     *             {@code java.desktop} module
++     */
++    @Deprecated(since = "25.4", forRemoval = true)
++    public static List<PropertyDescriptor> getBeanPropertyDescriptors(
++            final Class<?> beanType) throws IntrospectionException {
++        List<PropertyDescriptor> descriptors = new ArrayList<>();
++        for (BeanProperty property : getBeanProperties(beanType)) {
++            descriptors.add(toPropertyDescriptor(property));
+         }
+-
+-        BeanInfo info = Introspector.getBeanInfo(beanType);
+-        propertyDescriptors.addAll(getPropertyDescriptors(info));
+-
+-        return propertyDescriptors;
++        return descriptors;
+     }
+ 
+     /**
+@@ -151,19 +189,12 @@ public final class BeanUtil implements Serializable {
+      *            the type declaring the property
+      * @param propertyName
+      *            the name of the property
+-     * @return the property type
+-     * @throws IntrospectionException
+-     *             if the introspection fails
++     * @return the property type, or {@code null} if there is no such property
+      */
+     public static Class<?> getPropertyType(Class<?> beanType,
+-            String propertyName) throws IntrospectionException {
+-        PropertyDescriptor descriptor = getPropertyDescriptor(beanType,
+-                propertyName);
+-        if (descriptor != null) {
+-            return descriptor.getPropertyType();
+-        } else {
+-            return null;
+-        }
++            String propertyName) {
++        BeanProperty property = getBeanProperty(beanType, propertyName);
++        return property == null ? null : property.type();
+     }
+ 
+     /**
+@@ -179,30 +210,105 @@ public final class BeanUtil implements Serializable {
+      *            the name of the property
+      * @return the corresponding descriptor
+      * @throws IntrospectionException
+-     *             if the introspection fails
++     *             if a descriptor cannot be created
++     * @deprecated Use {@link #getBeanProperty(Class, String)}, which needs no
++     *             {@code java.desktop} module
+      */
++    @Deprecated(since = "25.4", forRemoval = true)
+     public static PropertyDescriptor getPropertyDescriptor(Class<?> beanType,
+             String propertyName) throws IntrospectionException {
+-        if (propertyName.contains(".")) {
+-            String[] parts = propertyName.split("\\.", 2);
+-            // Get the type of the field in the bean class
+-            Class<?> propertyBean = getPropertyType(beanType, parts[0]);
+-            // Find the rest from the sub type
+-            return getPropertyDescriptor(propertyBean, parts[1]);
+-        } else {
+-            List<PropertyDescriptor> descriptors = getBeanPropertyDescriptors(
+-                    beanType);
++        BeanProperty property = getBeanProperty(beanType, propertyName);
++        return property == null ? null : toPropertyDescriptor(property);
++    }
++
++    // No catch clause for IntrospectionException in this class: the JVM loads
++    // the type of a catch clause when it verifies the class, so this class
++    // could not be used without the java.desktop module
++    private static PropertyDescriptor toPropertyDescriptor(
++            BeanProperty property) throws IntrospectionException {
++        return new PropertyDescriptor(property.name(), property.readMethod(),
++                property.writeMethod());
++    }
+ 
+-            for (PropertyDescriptor descriptor : descriptors) {
+-                final Method getMethod = descriptor.getReadMethod();
+-                if (descriptor.getName().equals(propertyName)
+-                        && getMethod != null
+-                        && getMethod.getDeclaringClass() != Object.class) {
+-                    return descriptor;
+-                }
++    /**
++     * Gets the names of the instance fields of a class and its superclasses,
++     * the fields of a superclass first.
++     */
++    private static Set<String> getFieldNames(Class<?> type) {
++        Set<String> names = new LinkedHashSet<>();
++        if (type.getSuperclass() != null) {
++            names.addAll(getFieldNames(type.getSuperclass()));
++        }
++        for (Field field : type.getDeclaredFields()) {
++            if (!Modifier.isStatic(field.getModifiers())) {
++                names.add(field.getName());
+             }
++        }
++        return names;
++    }
++
++    private static String getReadPropertyName(Method method) {
++        if (!ReflectTools.isGetter(method)) {
+             return null;
+         }
++        String name = method.getName();
++        return decapitalize(name.substring(name.startsWith("is") ? 2 : 3));
++    }
++
++    private static String getWritePropertyName(Method method) {
++        if (!ReflectTools.isSetter(method)) {
++            return null;
++        }
++        return decapitalize(method.getName().substring(3));
++    }
++
++    /**
++     * Chooses between two getters of the same property: {@code isX} over
++     * {@code getX}, as {@code Introspector} does, and the one with the most
++     * specific return type, which is not the bridge method of a covariant
++     * return type.
++     */
++    private static Method preferReadMethod(Method method1, Method method2) {
++        boolean is1 = method1.getName().startsWith("is");
++        boolean is2 = method2.getName().startsWith("is");
++        if (is1 != is2) {
++            return is1 ? method1 : method2;
++        }
++        Class<?> type1 = method1.getReturnType();
++        Class<?> type2 = method2.getReturnType();
++        if (type1 != type2) {
++            return type2.isAssignableFrom(type1) ? method1 : method2;
++        }
++        return method2.isBridge() ? method1 : method2;
++    }
++
++    /**
++     * Chooses the setter of a property from its candidates: the one that takes
++     * the type of the getter, if there is a getter.
++     */
++    private static Method findWriteMethod(List<Method> candidates,
++            Method readMethod) {
++        if (candidates == null) {
++            return null;
++        }
++        return candidates.stream().filter(method -> readMethod == null
++                || method.getParameterTypes()[0] == readMethod.getReturnType())
++                .min(Comparator.comparing(Method::isBridge).thenComparing(
++                        method -> method.getParameterTypes()[0].getName()))
++                .orElse(null);
++    }
++
++    /**
++     * Converts the part of an accessor name after its prefix to a property
++     * name, as {@code Introspector.decapitalize} does: "FooBar" becomes
++     * "fooBar", "X" becomes "x", but "URL" stays "URL".
++     */
++    private static String decapitalize(String name) {
++        if (name.length() > 1 && Character.isUpperCase(name.charAt(1))
++                && Character.isUpperCase(name.charAt(0))) {
++            return name;
++        }
++        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
+     }
+ 
+     /**
+@@ -218,13 +324,10 @@ public final class BeanUtil implements Serializable {
+      * @param type
+      *            the class to introspect
+      * @return a list of property paths (e.g., ["event.button", "event.clientX",
+-     *         "element.tagName"])
+-     * @throws IntrospectionException
+-     *             if bean introspection fails
++     *         "type"])
+      * @since 25.0
+      */
+-    public static List<String> getBeanPropertyPaths(Class<?> type)
+-            throws IntrospectionException {
++    public static List<String> getBeanPropertyPaths(Class<?> type) {
+         List<String> paths = new ArrayList<>();
+         collectPropertyPaths("", type, paths);
+         return paths;
+@@ -239,23 +342,19 @@ public final class BeanUtil implements Serializable {
+      *            the class to inspect
+      * @param paths
+      *            the list to accumulate paths into
+-     * @throws IntrospectionException
+-     *             if bean introspection fails
+      */
+     private static void collectPropertyPaths(String prefix, Class<?> type,
+-            List<String> paths) throws IntrospectionException {
+-        List<PropertyDescriptor> properties = getBeanPropertyDescriptors(type);
+-
+-        for (PropertyDescriptor property : properties) {
++            List<String> paths) {
++        for (BeanProperty property : getBeanProperties(type)) {
+             // Skip "class" property
+-            if ("class".equals(property.getName())) {
++            if ("class".equals(property.name())) {
+                 continue;
+             }
+ 
+-            String propertyName = property.getName();
++            String propertyName = property.name();
+             String fieldPath = prefix.isEmpty() ? propertyName
+                     : prefix + "." + propertyName;
+-            Class<?> propertyType = property.getPropertyType();
++            Class<?> propertyType = property.type();
+ 
+             if (isSimpleType(propertyType)) {
+                 // Leaf node - add path
+@@ -265,22 +364,12 @@ public final class BeanUtil implements Serializable {
+                     || java.util.Map.class.isAssignableFrom(propertyType)) {
+                 // Collection/array/map - add as-is, don't recurse
+                 paths.add(fieldPath);
++            } else if (!getBeanProperties(propertyType).isEmpty()) {
++                // Complex bean/record type with properties, recurse
++                collectPropertyPaths(fieldPath, propertyType, paths);
+             } else {
+-                // Complex bean/record type - try to recurse
+-                try {
+-                    List<PropertyDescriptor> nestedProps = getBeanPropertyDescriptors(
+-                            propertyType);
+-                    if (!nestedProps.isEmpty()) {
+-                        // Has properties, recurse
+-                        collectPropertyPaths(fieldPath, propertyType, paths);
+-                    } else {
+-                        // No properties, add as-is
+-                        paths.add(fieldPath);
+-                    }
+-                } catch (IntrospectionException e) {
+-                    // If introspection fails, just add the field as-is
+-                    paths.add(fieldPath);
+-                }
++                // No properties, add as-is
++                paths.add(fieldPath);
+             }
+         }
+     }
+@@ -315,73 +404,6 @@ public final class BeanUtil implements Serializable {
+         return LazyValidationAvailability.BEAN_VALIDATION_AVAILABLE;
+     }
+ 
+-    // Workaround for Java6 bug JDK-6788525. Do nothing for JDK7+.
+-    private static List<PropertyDescriptor> getPropertyDescriptors(
+-            BeanInfo beanInfo) {
+-        PropertyDescriptor[] descriptors = beanInfo.getPropertyDescriptors();
+-        List<PropertyDescriptor> result = new ArrayList<>(descriptors.length);
+-        for (PropertyDescriptor descriptor : descriptors) {
+-            try {
+-                result.add(fixPropertyDescriptor(descriptor));
+-            } catch (SecurityException exception) {
+-                LoggerFactory.getLogger(BeanUtil.class.getName()).info(null,
+-                        exception);
+-                // handle next descriptor
+-            } catch (IntrospectionException e) {
+-                LoggerFactory.getLogger(BeanUtil.class.getName()).info(null, e);
+-                result.add(descriptor);
+-            }
+-        }
+-        return result;
+-    }
+-
+-    private static PropertyDescriptor fixPropertyDescriptor(
+-            PropertyDescriptor descriptor) throws IntrospectionException {
+-        Method readMethod = getMethodFromBridge(descriptor.getReadMethod());
+-        if (readMethod != null) {
+-            Method writeMethod = getMethodFromBridge(
+-                    descriptor.getWriteMethod(), readMethod.getReturnType());
+-            if (writeMethod == null) {
+-                writeMethod = descriptor.getWriteMethod();
+-            }
+-            return new PropertyDescriptor(descriptor.getName(), readMethod,
+-                    writeMethod);
+-        } else {
+-            return descriptor;
+-        }
+-    }
+-
+-    /**
+-     * Return declared method for which {@code bridgeMethod} is generated. If
+-     * {@code bridgeMethod} is not a bridge method then return null.
+-     */
+-    private static Method getMethodFromBridge(Method bridgeMethod)
+-            throws SecurityException {
+-        if (bridgeMethod == null) {
+-            return null;
+-        }
+-        return getMethodFromBridge(bridgeMethod,
+-                bridgeMethod.getParameterTypes());
+-    }
+-
+-    /**
+-     * Return declared method for which {@code bridgeMethod} is generated using
+-     * its {@code paramTypes}. If {@code bridgeMethod} is not a bridge method
+-     * then return null.
+-     */
+-    private static Method getMethodFromBridge(Method bridgeMethod,
+-            Class<?>... paramTypes) throws SecurityException {
+-        if (bridgeMethod == null || !bridgeMethod.isBridge()) {
+-            return null;
+-        }
+-        try {
+-            return bridgeMethod.getDeclaringClass()
+-                    .getMethod(bridgeMethod.getName(), paramTypes);
+-        } catch (NoSuchMethodException e) {
+-            return null;
+-        }
+-    }
+-
+     private static class LazyValidationAvailability implements Serializable {
+         private static final boolean BEAN_VALIDATION_AVAILABLE = isAvailable();
+ 
+diff --git a/flow-server/src/main/java/com/vaadin/flow/internal/JacksonSerializer.java b/flow-server/src/main/java/com/vaadin/flow/internal/JacksonSerializer.java
+index f71a97d..c6ffc6f 100644
+--- a/flow-server/src/main/java/com/vaadin/flow/internal/JacksonSerializer.java
++++ b/flow-server/src/main/java/com/vaadin/flow/internal/JacksonSerializer.java
+@@ -15,9 +15,6 @@
+  */
+ package com.vaadin.flow.internal;
+ 
+-import java.beans.BeanInfo;
+-import java.beans.Introspector;
+-import java.beans.PropertyDescriptor;
+ import java.lang.reflect.Array;
+ import java.lang.reflect.Method;
+ import java.lang.reflect.ParameterizedType;
+@@ -94,14 +91,13 @@ public final class JacksonSerializer {
+                             toJson(rc.getAccessor().invoke(bean)));
+                 }
+             } else {
+-                BeanInfo info = Introspector.getBeanInfo(type);
+-                for (PropertyDescriptor pd : info.getPropertyDescriptors()) {
+-                    if ("class".equals(pd.getName())) {
++                for (BeanProperty property : BeanUtil.getBeanProperties(type)) {
++                    if ("class".equals(property.name())) {
+                         continue;
+                     }
+-                    Method reader = pd.getReadMethod();
++                    Method reader = property.readMethod();
+                     if (reader != null) {
+-                        json.set(pd.getName(), toJson(reader.invoke(bean)));
++                        json.set(property.name(), toJson(reader.invoke(bean)));
+                     }
+                 }
+             }
+@@ -236,13 +232,12 @@ public final class JacksonSerializer {
+                 return instance;
+             }
+ 
+-            BeanInfo info = Introspector.getBeanInfo(type);
+             Map<String, Method> writers = new HashMap<>();
+ 
+-            for (PropertyDescriptor pd : info.getPropertyDescriptors()) {
+-                Method writer = pd.getWriteMethod();
++            for (BeanProperty property : BeanUtil.getBeanProperties(type)) {
++                Method writer = property.writeMethod();
+                 if (writer != null) {
+-                    writers.put(pd.getName(), writer);
++                    writers.put(property.name(), writer);
+                 }
+             }
+             for (String key : keys) {
+diff --git a/flow-server/src/main/java/com/vaadin/flow/internal/ReflectTools.java b/flow-server/src/main/java/com/vaadin/flow/internal/ReflectTools.java
+index 2aee1cf..19640f1 100644
+--- a/flow-server/src/main/java/com/vaadin/flow/internal/ReflectTools.java
++++ b/flow-server/src/main/java/com/vaadin/flow/internal/ReflectTools.java
+@@ -15,8 +15,6 @@
+  */
+ package com.vaadin.flow.internal;
+ 
+-import java.beans.IntrospectionException;
+-import java.beans.PropertyDescriptor;
+ import java.io.Serializable;
+ import java.lang.annotation.Annotation;
+ import java.lang.reflect.AnnotatedElement;
+@@ -228,15 +226,10 @@ public class ReflectTools implements Serializable {
+     public static Object getJavaFieldValue(Object object,
+             java.lang.reflect.Field field) throws IllegalArgumentException,
+             IllegalAccessException, InvocationTargetException {
+-        PropertyDescriptor pd;
+-        try {
+-            pd = new PropertyDescriptor(field.getName(), object.getClass());
+-            Method getter = pd.getReadMethod();
+-            if (getter != null) {
+-                return getter.invoke(object, (Object[]) null);
+-            }
+-        } catch (IntrospectionException e1) {
+-            // Ignore this and try to get directly using the field
++        Method getter = findGetterWithSetter(object.getClass(),
++                field.getName());
++        if (getter != null) {
++            return getter.invoke(object, (Object[]) null);
+         }
+ 
+         // Try to get the value or throw an exception
+@@ -273,17 +266,11 @@ public class ReflectTools implements Serializable {
+             java.lang.reflect.Field field, Class<?> propertyType)
+             throws IllegalArgumentException, IllegalAccessException,
+             InvocationTargetException {
+-        PropertyDescriptor pd;
+-        try {
+-            pd = new PropertyDescriptor(field.getName(), object.getClass());
+-            if (propertyType.isAssignableFrom(pd.getPropertyType())) {
+-                Method getter = pd.getReadMethod();
+-                if (getter != null) {
+-                    return getter.invoke(object, (Object[]) null);
+-                }
+-            }
+-        } catch (IntrospectionException e1) {
+-            // Ignore this and try to get directly using the field
++        Method getter = findGetterWithSetter(object.getClass(),
++                field.getName());
++        if (getter != null
++                && propertyType.isAssignableFrom(getter.getReturnType())) {
++            return getter.invoke(object, (Object[]) null);
+         }
+         // If the field's type cannot be casted in to the requested type
+         if (!propertyType.isAssignableFrom(field.getType())) {
+@@ -297,6 +284,37 @@ public class ReflectTools implements Serializable {
+         return field.get(object);
+     }
+ 
++    /**
++     * Finds the public getter of a field, {@code isName} or {@code getName},
++     * when there is also a public setter, {@code setName}, of the same type:
++     * the getter that {@code new PropertyDescriptor(name, type)} finds.
++     */
++    private static Method findGetterWithSetter(Class<?> type,
++            String fieldName) {
++        String capitalized = Character.toUpperCase(fieldName.charAt(0))
++                + fieldName.substring(1);
++        Method getter = findPublicMethod(type, "is" + capitalized);
++        if (getter == null) {
++            getter = findPublicMethod(type, "get" + capitalized);
++        }
++        if (getter == null || getter.getReturnType() == void.class) {
++            return null;
++        }
++        Method setter = findPublicMethod(type, "set" + capitalized,
++                getter.getReturnType());
++        return setter == null ? null : getter;
++    }
++
++    private static Method findPublicMethod(Class<?> type, String name,
++            Class<?>... parameterTypes) {
++        try {
++            Method method = type.getMethod(name, parameterTypes);
++            return Modifier.isStatic(method.getModifiers()) ? null : method;
++        } catch (NoSuchMethodException e) {
++            return null;
++        }
++    }
++
+     /**
+      * Sets the value of a java field.
+      *
+diff --git a/flow-server/src/main/java/com/vaadin/flow/server/PwaIcon.java b/flow-server/src/main/java/com/vaadin/flow/server/PwaIcon.java
+index f879a1a..bf9df59 100644
+--- a/flow-server/src/main/java/com/vaadin/flow/server/PwaIcon.java
++++ b/flow-server/src/main/java/com/vaadin/flow/server/PwaIcon.java
+@@ -236,15 +236,9 @@ public class PwaIcon implements Serializable {
+      *            the image in png format
+      */
+     public void setImage(BufferedImage image) {
+-        try (ByteArrayOutputStream stream = new ByteArrayOutputStream()) {
+-            ImageIO.write(image, "png", stream);
+-            stream.flush();
+-            data = stream.toByteArray();
+-            fileHash = Arrays.hashCode(data);
+-            setRelativeName();
+-        } catch (IOException ioe) {
+-            throw new UncheckedIOException("Failed to write an image ", ioe);
+-        }
++        data = Drawing.toPng(image);
++        fileHash = Arrays.hashCode(data);
++        setRelativeName();
+     }
+ 
+     void setImage(InputStream image) throws IOException {
+@@ -311,46 +305,74 @@ public class PwaIcon implements Serializable {
+      */
+     public static BufferedImage drawIconImage(BufferedImage baseImage,
+             int targetWidth, int targetHeight) {
+-        // Pick top-left pixel as fill color if needed for image
+-        // resizing
+-        int bgColor = baseImage.getRGB(0, 0);
++        return Drawing.drawIconImage(baseImage, targetWidth, targetHeight);
++    }
++
++    /**
++     * Draws the icons that are generated at run time. A class of its own, as
++     * every application loads {@link PwaIcon}: the JVM loads the AWT classes
++     * that the drawing needs when it verifies this class, so an application
++     * whose icons are generated by the frontend build runs without the
++     * {@code java.desktop} module.
++     */
++    private static final class Drawing implements Serializable {
+ 
+-        BufferedImage bimage = new BufferedImage(targetWidth, targetHeight,
+-                BufferedImage.TYPE_INT_ARGB);
+-        // Draw the image on to the buffered image
+-        Graphics2D graphics = bimage.createGraphics();
++        private Drawing() {
++        }
+ 
+-        try {
+-            // fill bg with fill-color
+-            graphics.setBackground(new Color(bgColor, true));
+-            graphics.clearRect(0, 0, targetWidth, targetHeight);
+-
+-            // calculate ratio (bigger ratio) for resize
+-            float ratio = (float) baseImage.getWidth()
+-                    / (float) targetWidth > (float) baseImage.getHeight()
+-                            / (float) targetHeight
+-                                    ? (float) baseImage.getWidth()
+-                                            / (float) targetWidth
+-                                    : (float) baseImage.getHeight()
+-                                            / (float) targetHeight;
+-
+-            // Forbid upscaling of image
+-            ratio = ratio > 1.0f ? ratio : 1.0f;
+-
+-            // calculate sizes with ratio
+-            int newWidth = Math.round(baseImage.getHeight() / ratio);
+-            int newHeight = Math.round(baseImage.getWidth() / ratio);
+-
+-            // draw rescaled img in the center of created image
+-            graphics.drawImage(
+-                    baseImage.getScaledInstance(newWidth, newHeight,
+-                            Image.SCALE_SMOOTH),
+-                    (targetWidth - newWidth) / 2,
+-                    (targetHeight - newHeight) / 2, null);
+-        } finally {
+-            graphics.dispose();
++        static byte[] toPng(BufferedImage image) {
++            try (ByteArrayOutputStream stream = new ByteArrayOutputStream()) {
++                ImageIO.write(image, "png", stream);
++                stream.flush();
++                return stream.toByteArray();
++            } catch (IOException ioe) {
++                throw new UncheckedIOException("Failed to write an image ",
++                        ioe);
++            }
+         }
+-        return bimage;
+-    }
+ 
++        static BufferedImage drawIconImage(BufferedImage baseImage,
++                int targetWidth, int targetHeight) {
++            // Pick top-left pixel as fill color if needed for image
++            // resizing
++            int bgColor = baseImage.getRGB(0, 0);
++
++            BufferedImage bimage = new BufferedImage(targetWidth, targetHeight,
++                    BufferedImage.TYPE_INT_ARGB);
++            // Draw the image on to the buffered image
++            Graphics2D graphics = bimage.createGraphics();
++
++            try {
++                // fill bg with fill-color
++                graphics.setBackground(new Color(bgColor, true));
++                graphics.clearRect(0, 0, targetWidth, targetHeight);
++
++                // calculate ratio (bigger ratio) for resize
++                float ratio = (float) baseImage.getWidth()
++                        / (float) targetWidth > (float) baseImage.getHeight()
++                                / (float) targetHeight
++                                        ? (float) baseImage.getWidth()
++                                                / (float) targetWidth
++                                        : (float) baseImage.getHeight()
++                                                / (float) targetHeight;
++
++                // Forbid upscaling of image
++                ratio = ratio > 1.0f ? ratio : 1.0f;
++
++                // calculate sizes with ratio
++                int newWidth = Math.round(baseImage.getHeight() / ratio);
++                int newHeight = Math.round(baseImage.getWidth() / ratio);
++
++                // draw rescaled img in the center of created image
++                graphics.drawImage(
++                        baseImage.getScaledInstance(newWidth, newHeight,
++                                Image.SCALE_SMOOTH),
++                        (targetWidth - newWidth) / 2,
++                        (targetHeight - newHeight) / 2, null);
++            } finally {
++                graphics.dispose();
++            }
++            return bimage;
++        }
++    }
+ }
+diff --git a/flow-server/src/main/java/com/vaadin/flow/server/PwaRegistry.java b/flow-server/src/main/java/com/vaadin/flow/server/PwaRegistry.java
+index aa7d192..2ead595 100644
+--- a/flow-server/src/main/java/com/vaadin/flow/server/PwaRegistry.java
++++ b/flow-server/src/main/java/com/vaadin/flow/server/PwaRegistry.java
+@@ -128,6 +128,15 @@ public class PwaRegistry implements Serializable {
+             } catch (IOException ex) {
+                 getLogger().error("Image is not found or can't be loaded: {}",
+                         baseImageUrl);
++            } catch (LinkageError ex) {
++                // The java.desktop module is not available, as in a jlink
++                // image without it: the icons that the frontend build did
++                // not generate are left out
++                getLogger().warn(
++                        "PWA icons cannot be generated at run time without the java.desktop module. "
++                                + "Generate them in the frontend build, or add the module. "
++                                + "The icons that are not generated are left out.",
++                        ex);
+             } finally {
+                 baseImageUrl = null;
+             }
+diff --git a/flow-server/src/main/java/module-info.java b/flow-server/src/main/java/module-info.java
+index 816c629..fb880b7 100644
+--- a/flow-server/src/main/java/module-info.java
++++ b/flow-server/src/main/java/module-info.java
+@@ -30,7 +30,8 @@ open module com.vaadin.flow.server {
+     requires transitive tools.jackson.databind;
+     requires transitive com.fasterxml.jackson.annotation;
+     // java.beans for bean introspection
+-    requires transitive java.desktop;
++    // Deprecated bean APIs and optional runtime PWA drawing still reference it.
++    requires static transitive java.desktop;
+ 
+     // The client-side push library
+     requires com.vaadin.flow.push;
+diff --git a/flow-server/src/test/java/com/vaadin/flow/internal/BeanUtilTest.java b/flow-server/src/test/java/com/vaadin/flow/internal/BeanUtilTest.java
+index f1a463d..e2bffa4 100644
+--- a/flow-server/src/test/java/com/vaadin/flow/internal/BeanUtilTest.java
++++ b/flow-server/src/test/java/com/vaadin/flow/internal/BeanUtilTest.java
+@@ -407,4 +407,135 @@ class BeanUtilTest {
+         assertNotNull(valueDescriptor.getWriteMethod(),
+                 "Should have write method from child interface");
+     }
++
++    public static class Accessors {
++        public String getURL() {
++            return null;
++        }
++
++        public boolean isActive() {
++            return false;
++        }
++
++        public Boolean isNotABooleanGetter() {
++            return null;
++        }
++
++        public void setWriteOnly(String value) {
++        }
++
++        public int getNumber() {
++            return 0;
++        }
++
++        public void setNumber(long value) {
++        }
++
++        public static String getStatic() {
++            return null;
++        }
++    }
++
++    @Test
++    void getBeanProperties_findsAccessorsAsIntrospectorDoes() {
++        List<BeanProperty> properties = BeanUtil
++                .getBeanProperties(Accessors.class);
++
++        assertEquals(List.of("URL", "active", "class", "number", "writeOnly"),
++                properties.stream().map(BeanProperty::name).toList());
++        BeanProperty number = BeanUtil.getBeanProperty(Accessors.class,
++                "number");
++        assertEquals(int.class, number.type());
++        assertNull(number.writeMethod(),
++                "A setter of another type is not the setter of the property");
++        BeanProperty writeOnly = properties.get(4);
++        assertNull(writeOnly.readMethod());
++        assertEquals(String.class, writeOnly.type());
++        assertNull(BeanUtil.getBeanProperty(Accessors.class, "class"),
++                "Getters of Object are not looked up by name");
++    }
++
++    public interface HasId<T> {
++        T getId();
++
++        void setId(T id);
++    }
++
++    public static class LongId implements HasId<Long> {
++        @Override
++        public Long getId() {
++            return null;
++        }
++
++        @Override
++        public void setId(Long id) {
++        }
++    }
++
++    @Test
++    void getBeanProperties_genericAccessors_bridgeMethodsSkipped() {
++        BeanProperty id = BeanUtil.getBeanProperty(LongId.class, "id");
++
++        assertEquals(Long.class, id.type());
++        assertEquals(Long.class, id.writeMethod().getParameterTypes()[0]);
++    }
++
++    public record Point(int y, int x) {
++    }
++
++    @Test
++    void getBeanProperties_record_componentsInTheirOrder() {
++        assertEquals(List.of("y", "x"), BeanUtil.getBeanProperties(Point.class)
++                .stream().map(BeanProperty::name).toList());
++    }
++
++    public static class Entity {
++        private Long id;
++        private int version;
++
++        public Long getId() {
++            return id;
++        }
++
++        public int getVersion() {
++            return version;
++        }
++    }
++
++    public static class Person extends Entity {
++        private static final String CONSTANT = "";
++        private String lastName;
++        private String firstName;
++        private boolean active;
++        private String notAProperty;
++
++        public String getLastName() {
++            return lastName;
++        }
++
++        public String getFirstName() {
++            return firstName;
++        }
++
++        public boolean isActive() {
++            return active;
++        }
++
++        public String getFullName() {
++            return firstName + " " + lastName;
++        }
++
++        public String getDisplayName() {
++            return getFullName();
++        }
++    }
++
++    @Test
++    void getBeanProperties_inOrderOfFields_superclassFirst_thenOthersByName() {
++        assertEquals(
++                List.of("id", "version", "lastName", "firstName", "active",
++                        "class", "displayName", "fullName"),
++                BeanUtil.getBeanProperties(Person.class).stream()
++                        .map(BeanProperty::name).toList());
++    }
+ }

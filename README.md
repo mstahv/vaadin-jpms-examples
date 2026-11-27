@@ -11,6 +11,17 @@ and runs from the module path, built in a different way:
 | [`03-vidocq`](03-vidocq) | Maven, a branch of [VidocqTools/vaadin-on-vidocq](https://codefloe.com/VidocqTools/vaadin-on-vidocq), as a Git submodule | the [Vidocq](https://vidocq.dev) runtime, also as a `jlink` image |
 | [`04-quarkus`](04-quarkus) | Maven, Quarkus 4.0.0.CR1 with `quarkus-jlink` | Quarkus as a `jlink` image, which does not work yet without patches |
 
+**Start with the [step-by-step Jetty walkthrough](01-jetty/README.md).** It explains module declarations,
+reflective access and a compiler experiment that demonstrates the application's package boundary.
+The [jlink guide](01-jetty/JLINK.md) shows the JDK commands directly, with an optional JBang helper for
+packaging and measurements. On `main`, these examples use explicit Flow snapshot modules; the beta
+branches keep the experiments with published automatic modules.
+
+The [Flow PR build and desktop comparison](01-jetty/FLOW-BUILDS.md) records the local builds of
+[#27104](https://github.com/vaadin/flow/pull/27104) and [#26837](https://github.com/vaadin/flow/pull/26837).
+For Jetty alone, follow that guide: its Flow revision uses released Atmosphere artifacts and needs
+fewer source builds than the general snapshot setup below.
+
 Quarkus CR1 was checked on 2026-11-18: the fast-jar works with push; the jlink image still needs the patches
 and its push script still returns 404. See the [CR1 results](04-quarkus/README.md#quarkus-400cr1-check).
 
@@ -34,7 +45,8 @@ They use Vaadin built from these branches, which are not released:
 | vaadin/open | [#19](https://github.com/vaadin/open/pull/19) | `Automatic-Module-Name` for `com.vaadin.open` |
 | vaadin/license-checker-vaadin10 | [#268](https://github.com/vaadin/license-checker-vaadin10/pull/268) (a private repository) | `Automatic-Module-Name` for `com.vaadin.pro.licensechecker` |
 
-`feature/jpms` itself, the module descriptors, has no pull request yet.
+The explicit module descriptors and runtime fixes are now proposed in
+[vaadin/flow#27104](https://github.com/vaadin/flow/pull/27104).
 
 Clone with the submodule:
 

@@ -1,0 +1,4 @@
+# Experimental: requires the combined JPMS + desktop-removal Flow build.
+# The three omitted modules are java.desktop, java.datatransfer and java.prefs.
+--add-modules
+java.base,java.instrument,java.management,java.naming,java.net.http,java.rmi,java.security.jgss,java.sql,java.transaction.xa,java.xml,jdk.charsets,jdk.crypto.ec,jdk.localedata,jdk.management,jdk.naming.dns,jdk.naming.rmi,jdk.unsupported,jdk.zipfs
